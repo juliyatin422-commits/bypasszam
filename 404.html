@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>404 — zam</title>
+  <link href="https://fonts.cdnfonts.com/css/made-evolve-sans" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      overflow: hidden;
+      position: relative;
+      font-family: 'MADE Evolve Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #090d1e 0%, #111936 50%, #0b1024 100%);
+      color: #ffffff;
+    }
+
+    /* Ambient glowing orbs behind glass */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(72px);
+      opacity: 0.72;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .orb-1 {
+      width: clamp(240px, 42vw, 460px);
+      height: clamp(240px, 42vw, 460px);
+      top: -10%;
+      left: -8%;
+      background: radial-gradient(circle, #7c3aed 0%, #4f46e5 55%, transparent 100%);
+      animation: driftOne 16s ease-in-out infinite alternate;
+    }
+
+    .orb-2 {
+      width: clamp(220px, 38vw, 420px);
+      height: clamp(220px, 38vw, 420px);
+      bottom: -12%;
+      right: -6%;
+      background: radial-gradient(circle, #06b6d4 0%, #2563eb 60%, transparent 100%);
+      animation: driftTwo 18s ease-in-out infinite alternate;
+    }
+
+    .orb-3 {
+      width: clamp(160px, 26vw, 290px);
+      height: clamp(160px, 26vw, 290px);
+      top: 52%;
+      left: 58%;
+      background: radial-gradient(circle, #ec4899 0%, #8b5cf6 65%, transparent 100%);
+      opacity: 0.45;
+      animation: driftThree 20s ease-in-out infinite alternate;
+    }
+
+    @keyframes driftOne {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(8vw, 6vh) scale(1.08); }
+    }
+
+    @keyframes driftTwo {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-7vw, -7vh) scale(1.1); }
+    }
+
+    @keyframes driftThree {
+      0%   { transform: translate(-50%, -50%) scale(1); }
+      100% { transform: translate(-35%, -65%) scale(1.15); }
+    }
+
+    /* Subtle dot grid texture */
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 32px 32px;
+      opacity: 0.35;
+    }
+
+    /* Glassmorphism card */
+    .glass-card {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 440px;
+      padding: clamp(2.75rem, 8vw, 4.25rem) clamp(2rem, 6vw, 3.5rem);
+      border-radius: 2rem;
+      text-align: center;
+      background: linear-gradient(
+        145deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.05) 100%
+      );
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 28px 60px -16px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      overflow: hidden;
+    }
+
+    .glass-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+        125deg,
+        rgba(255, 255, 255, 0.18) 0%,
+        rgba(255, 255, 255, 0.02) 38%,
+        transparent 60%
+      );
+    }
+
+    .code {
+      position: relative;
+      font-family: 'MADE Evolve Sans', 'Inter', sans-serif;
+      font-size: clamp(5rem, 20vw, 8.25rem);
+      font-weight: 700;
+      line-height: 0.95;
+      letter-spacing: 0.04em;
+      background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.72) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 8px 32px rgba(255, 255, 255, 0.12);
+      user-select: none;
+    }
+
+    .divider {
+      position: relative;
+      width: 56px;
+      height: 1px;
+      margin: 1.25rem auto;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.55) 50%,
+        transparent 100%
+      );
+    }
+
+    .name {
+      position: relative;
+      font-family: 'MADE Evolve Sans', 'Inter', sans-serif;
+      font-size: clamp(1.35rem, 4.5vw, 1.9rem);
+      font-weight: 500;
+      letter-spacing: 0.28em;
+      padding-left: 0.28em;
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orb {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="orb orb-1" aria-hidden="true"></div>
+  <div class="orb orb-2" aria-hidden="true"></div>
+  <div class="orb orb-3" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <main class="glass-card">
+    <h1 class="code">404</h1>
+    <div class="divider" aria-hidden="true"></div>
+    <p class="name">zam</p>
+  </main>
+</body>
+</html>
