@@ -1,0 +1,1035 @@
+const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
+    const STORAGE_KEY = 'bypasszamz_history_v1';
+
+    // Complete 33 Bypass Tools
+    const BYPASS_TOOLS = [
+      {
+        id: 'safelinku',
+        name: 'Safelinku Bypass',
+        slug: 'safelinku',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['safelinku.com', 'sfl.gl'],
+        example: 'https://sfl.gl/abc123',
+        desc: 'Bypass safelinku / sfl.gl shortlink dan ekstrak URL tujuan akhir.'
+      },
+      {
+        id: 'move2link',
+        name: 'Move2Link Bypass',
+        slug: 'move2link',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['move2link.co'],
+        example: 'https://move2link.co/01b8f3a',
+        desc: 'Bypass move2link.co shortlinks (Cloudflare challenge & multi-step ad pages) dan kembalikan URL tujuan.'
+      },
+      {
+        id: 'sub4unlock',
+        name: 'Sub4Unlock Bypass',
+        slug: 'sub4unlock',
+        zap: 1,
+        type: 'Social Locker',
+        domains: ['sub4unlock.com', 'sub4unlock.net', 'sub4unlock.io', 'sub4unlock.co'],
+        example: 'https://sub4unlock.net/SL/1982206',
+        desc: 'Bypass sub4unlock shortlink (/SL/<id>, /S/<kode>, dll) — ambil URL tujuan tanpa subscribe/like.'
+      },
+      {
+        id: 'platoboost',
+        name: 'Platoboost Bypass',
+        slug: 'platoboost',
+        zap: 10,
+        type: 'Key Gateway',
+        domains: ['auth.platorelay.com', 'platoboost.com'],
+        example: 'https://auth.platorelay.com/a?d=example',
+        desc: 'Ekstrak whitelist key dari link gateway Platoboost tanpa menonton iklan checkpoint.'
+      },
+      {
+        id: 'linkvertise',
+        name: 'Linkvertise',
+        slug: 'linkvertise',
+        zap: 10,
+        type: 'Shortlink',
+        domains: ['linkvertise.com', 'link-to.net', 'link-hub.net', 'direct-link.net', 'link-target.net'],
+        example: 'https://linkvertise.com/12345/demo',
+        desc: 'Resolve link terkunci Linkvertise (dan keluarga link-to.net / link-hub.net) ke URL tujuan.'
+      },
+      {
+        id: 'link2unlock',
+        name: 'Link2Unlock Bypass',
+        slug: 'link2unlock',
+        zap: 2,
+        type: 'Social Locker',
+        domains: ['link2unlock.com'],
+        example: 'https://link2unlock.com/d07b0',
+        desc: 'Bypass locker link2unlock.com — lewati semua social tasks dan langsung dapat URL tujuan.'
+      },
+      {
+        id: 'shrinkme',
+        name: 'Shrinkme Bypass',
+        slug: 'shrinkme',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['shrinkme.click', 'shrinkme.io'],
+        example: 'https://shrinkme.io/sample',
+        desc: 'Bypass shortlink shrinkme.click / shrinkme.io dan ekstrak URL destinasi dari metadata OG.'
+      },
+      {
+        id: 'subs4unlock-id',
+        name: 'Subs4unlock.id Bypass',
+        slug: 'subs4unlock-id',
+        zap: 1,
+        type: 'Social Locker',
+        domains: ['subs4unlock.id'],
+        example: 'https://subs4unlock.id/sample',
+        desc: 'Bypass shortlink subs4unlock.id (subscribe/follow to unlock) beserta daftar tugas sosialnya.'
+      },
+      {
+        id: 'ouo',
+        name: 'OUO',
+        slug: 'ouo',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['ouo.io', 'ouo.press'],
+        example: 'https://ouo.io/xYz123',
+        desc: 'Resolve URL tujuan dari short link OUO dan kembalikan target URL final.'
+      },
+      {
+        id: 'vuotlink',
+        name: 'Vuotlink Bypass',
+        slug: 'vuotlink',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['vuotlink.im'],
+        example: 'https://vuotlink.im/sample',
+        desc: 'Bypass vuotlink.im shortlinks tanpa iklan atau tunggu (link dengan captcha tidak didukung).'
+      },
+      {
+        id: 'rekonise',
+        name: 'Rekonise Bypass',
+        slug: 'rekonise',
+        zap: 2,
+        type: 'Social Locker',
+        domains: ['rekonise.com'],
+        example: 'https://rekonise.com/sample',
+        desc: 'Bypass link rekonise.com (social unlock) — langsung dapat link tujuan, file, atau snippet.'
+      },
+      {
+        id: 'oklink',
+        name: 'Oklink Bypass',
+        slug: 'oklink',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['oklink.cfd'],
+        example: 'https://oklink.cfd/sample',
+        desc: 'Bypass oklink.cfd shortlinks tanpa iklan atau tunggu (link dengan captcha tidak didukung).'
+      },
+      {
+        id: 'bitly',
+        name: 'Bitly Bypass',
+        slug: 'bitly',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['bit.ly', 'bitly.is', 'j.mp', 'amzn.to'],
+        example: 'https://bit.ly/3example',
+        desc: 'Resolve bit.ly / bitly.is / j.mp / amzn.to short URLs ke destinasi aslinya.'
+      },
+      {
+        id: 'earnlinks',
+        name: 'Earnlinks Bypass',
+        slug: 'earnlinks',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['earnlinks.in'],
+        example: 'https://earnlinks.in/sample',
+        desc: 'Bypass shortlink earnlinks.in (halaman artikel iklan & countdown) ke URL tujuan akhir.'
+      },
+      {
+        id: 'tpi-li',
+        name: 'tpi.li',
+        slug: 'tpi-li',
+        zap: 5,
+        type: 'Shortlink',
+        domains: ['tpi.li'],
+        example: 'https://tpi.li/sample',
+        desc: 'Resolve short link tpi.li (ShrinkEarn) ke URL tujuan.'
+      },
+      {
+        id: 'pastebin',
+        name: 'Pastebin',
+        slug: 'pastebin',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['pastebin.com'],
+        example: 'https://pastebin.com/raw/sample',
+        desc: 'Ambil isi plaintext mentah dari paste publik Pastebin berdasarkan URL atau ID.'
+      },
+      {
+        id: 'arahlink',
+        name: 'Arahlink Bypass',
+        slug: 'arahlink',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['arahlink.com'],
+        example: 'https://arahlink.com/sample',
+        desc: 'Bypass shortlink arahlink.com (WP Safelink + AdLinkFly): lewati artikel & countdown.'
+      },
+      {
+        id: 'clk-sh',
+        name: 'Clk.sh Bypass',
+        slug: 'clk-sh',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['clk.sh', 'oko.sh', 'oii.la'],
+        example: 'https://oii.la/F6v0ob',
+        desc: 'Ekstrak final URL dari short link clk.sh / oko.sh / oii.la yang memakai advertiser landing page.'
+      },
+      {
+        id: 'rentry',
+        name: 'Rentry',
+        slug: 'rentry',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['rentry.co', 'rentry.org'],
+        example: 'https://rentry.co/sample',
+        desc: 'Ambil konten markdown dari paste publik Rentry.'
+      },
+      {
+        id: 'script-pastebins',
+        name: 'Script Pastebins',
+        slug: 'script-pastebins',
+        zap: 5,
+        type: 'Paste & Script',
+        domains: ['scriptpastebins.com'],
+        example: 'https://scriptpastebins.com/sample',
+        desc: 'Resolve post Script Pastebins menjadi judul + script payload.'
+      },
+      {
+        id: 'siendu',
+        name: 'Siendu (move2link) Bypass',
+        slug: 'siendu',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['trending.siendu.com', 'knowledge.siendu.com', 'siendu.com'],
+        example: 'https://trending.siendu.com/sample',
+        desc: 'Bypass halaman tunggu trending.siendu.com / knowledge.siendu.com (jaringan move2link.co).'
+      },
+      {
+        id: 'yasir252',
+        name: 'Yasir252 Bypass',
+        slug: 'yasir252',
+        zap: 1,
+        type: 'Download',
+        domains: ['yasir252.com'],
+        example: 'https://yasir252.com/sample',
+        desc: 'Bypass Cloudflare challenge di yasir252.com — ekstrak download box + resolve link chain.'
+      },
+      {
+        id: 'sub2unlock',
+        name: 'Sub2Unlock Bypass',
+        slug: 'sub2unlock',
+        zap: 1,
+        type: 'Social Locker',
+        domains: ['subunlock.com', 'sub2unlock.com', 'sub2unlock.net'],
+        example: 'https://subunlock.com/sample',
+        desc: 'Bypass link terkunci subunlock.com (Sub2Unlock) tanpa iklan.'
+      },
+      {
+        id: 'mboost',
+        name: 'MBoost',
+        slug: 'mboost',
+        zap: 2,
+        type: 'Social Locker',
+        domains: ['mboost.me'],
+        example: 'https://mboost.me/sample',
+        desc: 'Resolve link terkunci MBoost ke URL tujuan.'
+      },
+      {
+        id: 'ez4short',
+        name: 'EZ4Short',
+        slug: 'ez4short',
+        zap: 10,
+        type: 'Shortlink',
+        domains: ['ez4short.com'],
+        example: 'https://ez4short.com/sample',
+        desc: 'Resolve short link EZ4Short ke URL tujuan akhir.'
+      },
+      {
+        id: 'linkify',
+        name: 'Linkify',
+        slug: 'linkify',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['linkify.ru', 'linkify.me'],
+        example: 'https://linkify.ru/sample',
+        desc: 'Resolve short/locked link Linkify ke URL tujuan.'
+      },
+      {
+        id: 'gzenx',
+        name: 'GZenX',
+        slug: 'gzenx',
+        zap: 5,
+        type: 'Paste & Script',
+        domains: ['gzenx.com'],
+        example: 'https://gzenx.com/sample',
+        desc: 'Resolve halaman script GZenX menjadi judul + loadstring payload.'
+      },
+      {
+        id: 'pastefy',
+        name: 'Pastefy',
+        slug: 'pastefy',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['pastefy.app'],
+        example: 'https://pastefy.app/sample',
+        desc: 'Ambil konten + metadata paste publik Pastefy berdasarkan URL atau ID.'
+      },
+      {
+        id: 'pastelua',
+        name: 'PasteLua',
+        slug: 'pastelua',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['pastelua.com'],
+        example: 'https://pastelua.com/sample',
+        desc: 'Ambil konten paste publik PasteLua berdasarkan URL atau ID.'
+      },
+      {
+        id: 'tempel-in',
+        name: 'Tempel.in Bypass',
+        slug: 'tempel-in',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['tempel.in'],
+        example: 'https://tempel.in/sample',
+        desc: 'Baca isi paste dari tempel.in — title, content, author, dan views.'
+      },
+      {
+        id: 'paster-so',
+        name: 'Paster.so',
+        slug: 'paster-so',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['paster.so'],
+        example: 'https://paster.so/sample',
+        desc: 'Ambil konten paste publik Paster.so berdasarkan URL atau ID.'
+      },
+      {
+        id: 'encurtador',
+        name: 'Encurtador / l1nq Unlocker',
+        slug: 'encurtador',
+        zap: 1,
+        type: 'Shortlink',
+        domains: ['encurtador.dev', 'l1nq.com'],
+        example: 'https://l1nq.com/sample',
+        desc: 'Resolve short link encurtador.dev / l1nq.com melewati interstitial countdown.'
+      },
+      {
+        id: 'paste-drop',
+        name: 'Paste-Drop',
+        slug: 'paste-drop',
+        zap: 1,
+        type: 'Paste & Script',
+        domains: ['paste-drop.com'],
+        example: 'https://paste-drop.com/sample',
+        desc: 'Ambil konten + metadata paste publik Paste-Drop berdasarkan URL atau slug.'
+      }
+    ];
+
+    // App State
+    let state = {
+      view: 'bypass',
+      filter: 'all',
+      search: '',
+      detectedTool: null,
+      normalizedUrl: '',
+      loading: false,
+      history: []
+    };
+
+    // Safe localStorage helpers
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history.slice(0, 12)));
+      } catch (e) {}
+    }
+
+    // Elements
+    const sidebarDrawer = document.getElementById('sidebarDrawer');
+    const drawerBackdrop = document.getElementById('drawerBackdrop');
+    const openDrawerBtn = document.getElementById('openDrawerBtn');
+    const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+    const navButtons = document.querySelectorAll('.nav-item');
+
+    const viewBypass = document.getElementById('viewBypass');
+    const viewAllowed = document.getElementById('viewAllowed');
+    const backToBypassBtn = document.getElementById('backToBypassBtn');
+
+    const urlInput = document.getElementById('urlInput');
+    const pasteBtn = document.getElementById('pasteBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const bypassForm = document.getElementById('bypassForm');
+    const submitBypassBtn = document.getElementById('submitBypassBtn');
+    const submitBtnText = document.getElementById('submitBtnText');
+
+    const detectionPanel = document.getElementById('detectionPanel');
+    const detectIconWrap = document.getElementById('detectIconWrap');
+    const detectTitle = document.getElementById('detectTitle');
+    const detectBadge = document.getElementById('detectBadge');
+    const detectDesc = document.getElementById('detectDesc');
+    const detectMeta = document.getElementById('detectMeta');
+    const extraOptionsBox = document.getElementById('extraOptionsBox');
+    const confirmUnlockToggle = document.getElementById('confirmUnlockToggle');
+
+    const resultContainer = document.getElementById('resultContainer');
+    const resultStatusDot = document.getElementById('resultStatusDot');
+    const resultHeader = document.getElementById('resultHeader');
+    const resultTimestamp = document.getElementById('resultTimestamp');
+    const resultBody = document.getElementById('resultBody');
+
+
+    const historySection = document.getElementById('historySection');
+    const historyList = document.getElementById('historyList');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+    const allowedSearchInput = document.getElementById('allowedSearchInput');
+    const filterChips = document.querySelectorAll('.filter-chip');
+    const allowedGrid = document.getElementById('allowedGrid');
+    const allowedCountText = document.getElementById('allowedCountText');
+    const allowedEmpty = document.getElementById('allowedEmpty');
+
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+        toast.classList.remove('opacity-100');
+      }, 2200);
+    }
+
+    function copyText(text, msg = 'Berhasil disalin') {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => fallbackCopy(text, msg));
+      } else {
+        fallbackCopy(text, msg);
+      }
+    }
+
+    function fallbackCopy(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(msg);
+      } catch (e) {
+        showToast('Gagal menyalin');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    // Drawer controls
+    function openDrawer() {
+      sidebarDrawer.classList.add('open');
+      drawerBackdrop.classList.add('open');
+    }
+
+    function closeDrawer() {
+      sidebarDrawer.classList.remove('open');
+      drawerBackdrop.classList.remove('open');
+    }
+
+    function setView(viewName) {
+      state.view = viewName;
+      if (viewName === 'bypass') {
+        viewBypass.classList.remove('hidden');
+        viewAllowed.classList.add('hidden');
+      } else {
+        viewBypass.classList.add('hidden');
+        viewAllowed.classList.remove('hidden');
+        renderAllowedGrid();
+      }
+
+      navButtons.forEach(btn => {
+        const isActive = btn.dataset.nav === viewName;
+        if (isActive) {
+          btn.classList.add('bg-white/12', 'border-white/25', 'text-white');
+          btn.classList.remove('bg-transparent', 'border-transparent', 'text-white/65', 'hover:bg-white/5');
+        } else {
+          btn.classList.remove('bg-white/12', 'border-white/25', 'text-white');
+          btn.classList.add('bg-transparent', 'border-transparent', 'text-white/65', 'hover:bg-white/5');
+        }
+      });
+      closeDrawer();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Instant URL Parsing & Detection
+    function parseUrlHostname(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return { valid: false, normalized: '', host: '' };
+      let candidate = trimmed;
+      if (!/^https?:\/\//i.test(candidate)) {
+        candidate = 'https://' + candidate;
+      }
+      try {
+        const u = new URL(candidate);
+        if (!u.hostname || !u.hostname.includes('.')) {
+          return { valid: false, normalized: '', host: '' };
+        }
+        return {
+          valid: true,
+          normalized: u.toString(),
+          host: u.hostname.toLowerCase().replace(/^www\./, '')
+        };
+      } catch (e) {
+        return { valid: false, normalized: '', host: '' };
+      }
+    }
+
+    function detectToolForHost(host) {
+      if (!host) return null;
+      // Check exact or subdomain match (prefer more specific longer domains first)
+      let best = null;
+      let bestLen = 0;
+      for (const tool of BYPASS_TOOLS) {
+        for (const d of tool.domains) {
+          const dom = d.toLowerCase();
+          if (host === dom || host.endsWith('.' + dom)) {
+            if (dom.length > bestLen) {
+              best = tool;
+              bestLen = dom.length;
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function updateDetectionUI() {
+      const raw = urlInput.value.trim();
+      clearBtn.classList.toggle('hidden', raw.length === 0);
+
+      if (!raw) {
+        state.detectedTool = null;
+        state.normalizedUrl = '';
+        submitBypassBtn.disabled = true;
+        extraOptionsBox.classList.add('hidden');
+
+        detectionPanel.className = 'rounded-2xl p-4 glass-soft border border-white/10 transition-all duration-200';
+        detectIconWrap.className = 'w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/50 shrink-0 mt-0.5';
+        detectIconWrap.innerHTML = '<i data-lucide="radar" class="w-4 h-4"></i>';
+        detectTitle.textContent = 'Menunggu link dimasukkan';
+        detectTitle.className = 'text-sm font-medium text-white/80';
+        detectBadge.classList.add('hidden');
+        detectDesc.textContent = 'Tempel atau ketik URL untuk langsung mengecek apakah tersedia di 33 layanan yang didukung.';
+        detectMeta.classList.add('hidden');
+        detectMeta.innerHTML = '';
+        refreshIcons();
+        return;
+      }
+
+      const parsed = parseUrlHostname(raw);
+      if (!parsed.valid) {
+        state.detectedTool = null;
+        state.normalizedUrl = '';
+        submitBypassBtn.disabled = true;
+        extraOptionsBox.classList.add('hidden');
+
+        detectionPanel.className = 'rounded-2xl p-4 bg-white/[0.03] border border-white/15 transition-all duration-200';
+        detectIconWrap.className = 'w-9 h-9 rounded-xl bg-white/5 border border-white/15 flex items-center justify-center text-white/60 shrink-0 mt-0.5';
+        detectIconWrap.innerHTML = '<i data-lucide="alert-circle" class="w-4 h-4"></i>';
+        detectTitle.textContent = 'Format link belum valid';
+        detectTitle.className = 'text-sm font-medium text-white/85';
+        detectBadge.classList.add('hidden');
+        detectDesc.textContent = 'Masukkan URL lengkap beserta domainnya, contoh: https://safelinku.com/abc';
+        detectMeta.classList.add('hidden');
+        detectMeta.innerHTML = '';
+        refreshIcons();
+        return;
+      }
+
+      const matched = detectToolForHost(parsed.host);
+      if (matched) {
+        state.detectedTool = matched;
+        state.normalizedUrl = parsed.normalized;
+        submitBypassBtn.disabled = state.loading;
+        extraOptionsBox.classList.toggle('hidden', matched.id !== 'sub4unlock');
+
+        detectionPanel.className = 'rounded-2xl p-4 bg-white/[0.08] border border-white/35 shadow-[0_0_24px_rgba(255,255,255,0.06)] transition-all duration-200';
+        detectIconWrap.className = 'w-9 h-9 rounded-xl bg-white text-black flex items-center justify-center shrink-0 mt-0.5 shadow-[0_0_16px_rgba(255,255,255,0.25)]';
+        detectIconWrap.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i>';
+        detectTitle.textContent = `Tersedia: ${matched.name}`;
+        detectTitle.className = 'text-sm font-semibold text-white';
+        detectBadge.textContent = 'Didukung';
+        detectBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-white/25 bg-white/15 text-white';
+        detectDesc.textContent = matched.desc;
+        detectMeta.classList.remove('hidden');
+        detectMeta.innerHTML = `
+          <span class="px-2 py-0.5 rounded-md bg-black/40 border border-white/10">domain: ${escapeHtml(parsed.host)}</span>
+          <span class="px-2 py-0.5 rounded-md bg-black/40 border border-white/10">endpoint: /${escapeHtml(matched.slug)}/resolve</span>
+          <span class="px-2 py-0.5 rounded-md bg-black/40 border border-white/10">${escapeHtml(matched.type)}</span>
+        `;
+        refreshIcons();
+      } else {
+        state.detectedTool = null;
+        state.normalizedUrl = parsed.normalized;
+        submitBypassBtn.disabled = true;
+        extraOptionsBox.classList.add('hidden');
+
+        detectionPanel.className = 'rounded-2xl p-4 bg-black/50 border border-white/15 transition-all duration-200';
+        detectIconWrap.className = 'w-9 h-9 rounded-xl bg-white/5 border border-white/20 flex items-center justify-center text-white/55 shrink-0 mt-0.5';
+        detectIconWrap.innerHTML = '<i data-lucide="ban" class="w-4 h-4"></i>';
+        detectTitle.textContent = 'Link tidak ada di daftar yang diizinkan';
+        detectTitle.className = 'text-sm font-medium text-white/90';
+        detectBadge.textContent = 'Tidak Didukung';
+        detectBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full border border-white/15 bg-white/5 text-white/60';
+        detectDesc.textContent = `Domain "${parsed.host}" belum terdaftar di 33 layanan yang diizinkan.`;
+        detectMeta.classList.remove('hidden');
+        detectMeta.innerHTML = `
+          <button type="button" id="openAllowedInlineBtn" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white font-sans text-[11px] transition flex items-center gap-1.5">
+            <i data-lucide="list-checks" class="w-3 h-3"></i>
+            Lihat 33 link yang diizinkan
+          </button>
+        `;
+        const inlineBtn = document.getElementById('openAllowedInlineBtn');
+        if (inlineBtn) inlineBtn.addEventListener('click', () => setView('allowed'));
+        refreshIcons();
+      }
+    }
+
+    // Build Request URL
+    function buildApiUrl(tool, targetUrl) {
+      const base = `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve`;
+      const params = new URLSearchParams({ url: targetUrl });
+      if (tool.id === 'sub4unlock') {
+        params.set('confirmUnlock', confirmUnlockToggle.checked ? 'true' : 'false');
+      }
+      return `${base}?${params.toString()}`;
+    }
+
+    // Extract primary output value from JSON response
+    function extractPrimaryResult(dataObj) {
+      if (!dataObj) return null;
+      if (typeof dataObj === 'string') return { kind: 'text', value: dataObj };
+
+      const urlCandidates = [
+        dataObj.finalUrl,
+        dataObj.destination,
+        dataObj.destinationUrl,
+        dataObj.targetUrl,
+        dataObj.redirectUrl,
+        dataObj.resultUrl,
+        dataObj.link,
+        dataObj.url
+      ];
+      for (const c of urlCandidates) {
+        if (typeof c === 'string' && /^https?:\/\//i.test(c)) {
+          return { kind: 'url', value: c };
+        }
+      }
+      if (Array.isArray(dataObj.links) && dataObj.links.length > 0) {
+        const first = dataObj.links[0];
+        if (typeof first === 'string' && /^https?:\/\//i.test(first)) {
+          return { kind: 'url', value: first };
+        }
+        if (first && typeof first.url === 'string') {
+          return { kind: 'url', value: first.url };
+        }
+      }
+      if (typeof dataObj.key === 'string' && dataObj.key.trim()) {
+        return { kind: 'key', value: dataObj.key };
+      }
+      if (typeof dataObj.content === 'string' && dataObj.content.trim()) {
+        return { kind: 'text', value: dataObj.content };
+      }
+      if (typeof dataObj.script === 'string' && dataObj.script.trim()) {
+        return { kind: 'text', value: dataObj.script };
+      }
+      if (typeof dataObj.payload === 'string' && dataObj.payload.trim()) {
+        return { kind: 'text', value: dataObj.payload };
+      }
+      return null;
+    }
+
+    function renderSuccessResult(tool, inputUrl, payload, apiUrl) {
+      resultContainer.classList.remove('hidden');
+      resultStatusDot.className = 'w-2 h-2 rounded-full bg-white shadow-[0_0_10px_#fff]';
+      resultHeader.textContent = `Berhasil • ${tool.name}`;
+      resultTimestamp.textContent = payload?.timestamp ? new Date(payload.timestamp).toLocaleTimeString('id-ID') : new Date().toLocaleTimeString('id-ID');
+
+      const dataObj = payload?.data ?? payload;
+      const primary = extractPrimaryResult(dataObj);
+
+      let html = '';
+
+      if (primary && primary.kind === 'url') {
+        html += `
+          <div class="glass-soft rounded-2xl p-4 border border-white/25">
+            <div class="text-[10px] uppercase tracking-[0.16em] text-white/45 mb-1.5">URL Tujuan Akhir</div>
+            <div class="font-mono text-xs sm:text-sm text-white break-all leading-relaxed">${escapeHtml(primary.value)}</div>
+            <div class="mt-3.5 flex flex-wrap gap-2">
+              <a href="${escapeHtml(primary.value)}" target="_blank" rel="noopener noreferrer" class="btn-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                Buka Link
+              </a>
+              <button type="button" data-copy="${escapeHtml(primary.value)}" class="copy-dynamic-btn px-4 py-2 rounded-xl glass-soft text-xs font-medium text-white hover:border-white/30 transition flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                Salin URL
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (primary && primary.kind === 'key') {
+        html += `
+          <div class="glass-soft rounded-2xl p-4 border border-white/25">
+            <div class="text-[10px] uppercase tracking-[0.16em] text-white/45 mb-1.5">Whitelist Key</div>
+            <div class="font-mono text-sm sm:text-base text-white break-all">${escapeHtml(primary.value)}</div>
+            <div class="mt-3.5 flex flex-wrap gap-2">
+              <button type="button" data-copy="${escapeHtml(primary.value)}" class="copy-dynamic-btn btn-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                Salin Key
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (primary && primary.kind === 'text') {
+        html += `
+          <div class="glass-soft rounded-2xl p-4 border border-white/25">
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-[10px] uppercase tracking-[0.16em] text-white/45">Konten / Script</div>
+              <button type="button" data-copy="${escapeHtml(primary.value)}" class="copy-dynamic-btn px-2.5 py-1 rounded-lg glass-soft text-[11px] text-white/80 hover:text-white transition flex items-center gap-1">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                Salin
+              </button>
+            </div>
+            <pre class="font-mono text-xs text-white/90 bg-black/50 p-3 rounded-xl border border-white/10 max-h-60 overflow-auto whitespace-pre-wrap break-words">${escapeHtml(primary.value)}</pre>
+          </div>
+        `;
+      }
+
+      const rawJson = JSON.stringify(payload, null, 2);
+      html += `
+        <details class="glass-soft rounded-xl border border-white/10 overflow-hidden">
+          <summary class="cursor-pointer px-4 py-2.5 text-xs text-white/55 hover:text-white/85 flex items-center justify-between select-none">
+            <span>Respons JSON Lengkap</span>
+            <span class="font-mono text-[10px]">${escapeHtml(apiUrl.split('?')[0].replace('https://api.zapi.ink', ''))}</span>
+          </summary>
+          <div class="px-4 pb-3">
+            <pre class="font-mono text-[11px] text-white/75 bg-black/60 p-3 rounded-lg border border-white/10 max-h-52 overflow-auto">${escapeHtml(rawJson)}</pre>
+          </div>
+        </details>
+      `;
+
+      resultBody.innerHTML = html;
+      attachDynamicCopyHandlers();
+      refreshIcons();
+
+      // Save to session history
+      state.history.unshift({
+        id: Date.now(),
+        toolName: tool.name,
+        inputUrl,
+        output: primary ? primary.value : 'Respons JSON berhasil diterima',
+        kind: primary ? primary.kind : 'json',
+        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+      });
+      state.history = state.history.slice(0, 12);
+      saveHistory();
+      renderHistory();
+    }
+
+    function renderErrorResult(tool, errMessage, apiUrl, apiKey) {
+      resultContainer.classList.remove('hidden');
+      resultStatusDot.className = 'w-2 h-2 rounded-full bg-white/40';
+      resultHeader.textContent = `Gagal Bypass • ${tool.name}`;
+      resultTimestamp.textContent = new Date().toLocaleTimeString('id-ID');
+
+      const curlCmd = `curl -X GET "${apiUrl}" -H "x-api-key: ${apiKey}"`;
+
+      resultBody.innerHTML = `
+        <div class="rounded-2xl p-4 bg-black/55 border border-white/15 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-white/70 shrink-0 mt-0.5"></i>
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium text-white/90">${escapeHtml(errMessage)}</div>
+              <p class="text-xs text-white/45 mt-1 leading-relaxed">
+                Pastikan URL target benar, API key aktif, dan koneksi tidak dibatasi. Anda juga bisa mencoba langsung menggunakan perintah cURL di bawah.
+              </p>
+            </div>
+          </div>
+          <div class="bg-black/70 border border-white/10 rounded-xl p-3 font-mono text-[11px] text-white/70 break-all">
+            ${escapeHtml(curlCmd)}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-copy="${escapeHtml(curlCmd)}" class="copy-dynamic-btn px-3.5 py-1.5 rounded-xl glass-soft text-xs font-medium text-white hover:border-white/30 transition flex items-center gap-1.5">
+              <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+              Salin cURL
+            </button>
+          </div>
+        </div>
+      `;
+      attachDynamicCopyHandlers();
+      refreshIcons();
+    }
+
+    function attachDynamicCopyHandlers() {
+      resultBody.querySelectorAll('.copy-dynamic-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          copyText(btn.dataset.copy, 'Berhasil disalin!');
+        });
+      });
+    }
+
+    function renderHistory() {
+      if (state.history.length === 0) {
+        historySection.classList.add('hidden');
+        return;
+      }
+      historySection.classList.remove('hidden');
+      historyList.innerHTML = state.history.map(item => `
+        <div class="glass-soft rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 text-[11px] text-white/50">
+              <span class="font-medium text-white/80">${escapeHtml(item.toolName)}</span>
+              <span>•</span>
+              <span class="font-mono">${escapeHtml(item.time)}</span>
+            </div>
+            <div class="font-mono text-xs text-white/90 truncate mt-0.5">${escapeHtml(item.output)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-copy="${escapeHtml(item.output)}" class="hist-copy w-8 h-8 rounded-lg glass-soft flex items-center justify-center text-white/65 hover:text-white transition" aria-label="Salin hasil">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      historyList.querySelectorAll('.hist-copy').forEach(btn => {
+        btn.addEventListener('click', () => copyText(btn.dataset.copy, 'Hasil disalin'));
+      });
+      refreshIcons();
+    }
+
+    // Handle Bypass Submission
+    async function handleBypassSubmit(e) {
+      e.preventDefault();
+      if (!state.detectedTool || !state.normalizedUrl || state.loading) return;
+
+      const tool = state.detectedTool;
+      const targetUrl = state.normalizedUrl;
+      const apiKey = DEFAULT_API_KEY;
+      const apiUrl = buildApiUrl(tool, targetUrl);
+
+      state.loading = true;
+      submitBypassBtn.disabled = true;
+      submitBtnText.textContent = 'Memproses...';
+
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'GET',
+          headers: {
+            'x-api-key': apiKey
+          }
+        });
+
+        let payload = null;
+        try {
+          payload = await res.json();
+        } catch (parseErr) {
+          payload = null;
+        }
+
+        if (!res.ok) {
+          const msg = payload?.message || payload?.error || `HTTP ${res.status}: gagal menghubungi server bypass.`;
+          renderErrorResult(tool, msg, apiUrl, apiKey);
+        } else {
+          renderSuccessResult(tool, targetUrl, payload, apiUrl);
+        }
+      } catch (err) {
+        renderErrorResult(tool, 'Tidak dapat terhubung ke server bypass dari browser ini (jaringan/pembatasan browser).', apiUrl, apiKey);
+      } finally {
+        state.loading = false;
+        submitBtnText.textContent = 'Bypass';
+        submitBypassBtn.disabled = !state.detectedTool;
+      }
+    }
+
+    // Allowed Links View Rendering
+    function renderAllowedGrid() {
+      const q = state.search.trim().toLowerCase();
+      const filtered = BYPASS_TOOLS.filter(t => {
+        const matchCat = state.filter === 'all' || t.type === state.filter;
+        const matchText = !q ||
+          t.name.toLowerCase().includes(q) ||
+          t.slug.toLowerCase().includes(q) ||
+          t.desc.toLowerCase().includes(q) ||
+          t.domains.some(d => d.toLowerCase().includes(q));
+        return matchCat && matchText;
+      });
+
+      filterChips.forEach(chip => {
+        const active = chip.dataset.filter === state.filter;
+        if (active) {
+          chip.className = 'filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition bg-white text-black border-white';
+        } else {
+          chip.className = 'filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition bg-white/5 text-white/70 border-white/10 hover:border-white/25 hover:text-white';
+        }
+      });
+
+      allowedCountText.textContent = `Menampilkan ${filtered.length} dari ${BYPASS_TOOLS.length} tools`;
+
+      if (filtered.length === 0) {
+        allowedGrid.innerHTML = '';
+        allowedEmpty.classList.remove('hidden');
+        return;
+      }
+
+      allowedEmpty.classList.add('hidden');
+      allowedGrid.innerHTML = filtered.map(t => `
+        <article class="glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="text-sm font-semibold text-white leading-snug">${escapeHtml(t.name)}</h3>
+              <span class="shrink-0 text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/85">Aktif</span>
+            </div>
+            <div class="mt-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-white/45">
+              <span>${escapeHtml(t.type)}</span>
+              <span>•</span>
+              <span class="font-mono lowercase">${escapeHtml(t.slug)}</span>
+            </div>
+            <p class="mt-2.5 text-xs text-white/60 leading-relaxed">${escapeHtml(t.desc)}</p>
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              ${t.domains.map(d => `<span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-black/50 border border-white/10 text-white/75">${escapeHtml(d)}</span>`).join('')}
+            </div>
+          </div>
+          <div class="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
+            <span class="text-[10px] font-mono text-white/35 truncate">/${escapeHtml(t.slug)}/resolve</span>
+            <button type="button" data-try="${escapeHtml(t.example)}" class="try-tool-btn px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white text-white hover:text-black text-[11px] font-medium transition shrink-0">
+              Coba
+            </button>
+          </div>
+        </article>
+      `).join('');
+
+      allowedGrid.querySelectorAll('.try-tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          urlInput.value = btn.dataset.try;
+          setView('bypass');
+          updateDetectionUI();
+          urlInput.focus();
+          showToast('Contoh link dimasukkan');
+        });
+      });
+
+      refreshIcons();
+    }
+
+    // Event Listeners
+    openDrawerBtn.addEventListener('click', openDrawer);
+    closeDrawerBtn.addEventListener('click', closeDrawer);
+    drawerBackdrop.addEventListener('click', closeDrawer);
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    navButtons.forEach(btn => {
+      btn.addEventListener('click', () => setView(btn.dataset.nav));
+    });
+
+    backToBypassBtn.addEventListener('click', () => setView('bypass'));
+
+    urlInput.addEventListener('input', updateDetectionUI);
+
+    clearBtn.addEventListener('click', () => {
+      urlInput.value = '';
+      resultContainer.classList.add('hidden');
+      updateDetectionUI();
+      urlInput.focus();
+    });
+
+    pasteBtn.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          urlInput.value = text.trim();
+          updateDetectionUI();
+          showToast('Link ditempel');
+        }
+      } catch (e) {
+        urlInput.focus();
+        showToast('Tekan Ctrl+V untuk menempel');
+      }
+    });
+
+    bypassForm.addEventListener('submit', handleBypassSubmit);
+
+    document.querySelectorAll('.sample-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        urlInput.value = btn.dataset.sample;
+        updateDetectionUI();
+        urlInput.focus();
+      });
+    });
+
+    clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      saveHistory();
+      renderHistory();
+      showToast('Riwayat dibersihkan');
+    });
+
+    allowedSearchInput.addEventListener('input', e => {
+      state.search = e.target.value;
+      renderAllowedGrid();
+    });
+
+    filterChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        state.filter = chip.dataset.filter;
+        renderAllowedGrid();
+      });
+    });
+
+    // Init
+    (function init() {
+      state.history = loadHistory();
+      renderHistory();
+      setView('bypass');
+      updateDetectionUI();
+      renderAllowedGrid();
+      refreshIcons();
+    })();
