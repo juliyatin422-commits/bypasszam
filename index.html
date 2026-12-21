@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bypasszamz — Link Bypass & Detector</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="relative">
+  <!-- Background -->
+  <div class="ambient-bg"></div>
+  <div class="grid-overlay"></div>
+
+  <!-- Drawer Backdrop -->
+  <div id="drawerBackdrop" class="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"></div>
+
+  <!-- Slide-out Navigation Drawer (2 Menus Only) -->
+  <aside id="sidebarDrawer" class="fixed top-0 left-0 z-50 h-full w-72 max-w-[82vw] glass border-r border-white/15 flex flex-col">
+    <div class="flex items-center justify-between px-5 py-5 border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-white text-black flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.2)]">
+          <i data-lucide="zap" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <span class="font-semibold tracking-tight text-white text-base block leading-tight">bypasszamz</span>
+          <span class="text-[10px] uppercase tracking-[0.18em] text-white/45 block">33 tools aktif</span>
+        </div>
+      </div>
+      <button id="closeDrawerBtn" type="button" aria-label="Tutup menu" class="w-8 h-8 rounded-lg glass-soft flex items-center justify-center text-white/70 hover:text-white hover:border-white/25 transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <nav class="p-4 flex-1 flex flex-col gap-2" aria-label="Navigasi utama">
+      <p class="px-3 pt-1 pb-2 text-[10px] font-medium uppercase tracking-[0.2em] text-white/40">Menu</p>
+
+      <!-- Menu 1: Bypass -->
+      <button type="button" data-nav="bypass" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border">
+        <span class="w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 border border-white/10">
+          <i data-lucide="link-2" class="w-4 h-4"></i>
+        </span>
+        <div>
+          <div class="leading-tight">Menu Bypass</div>
+          <div class="text-[11px] font-normal text-white/50 mt-0.5">Deteksi & bypass link instan</div>
+        </div>
+      </button>
+
+      <!-- Menu 2: Allowed Links -->
+      <button type="button" data-nav="allowed" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border">
+        <span class="w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 border border-white/10">
+          <i data-lucide="list-checks" class="w-4 h-4"></i>
+        </span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="leading-tight">Link Diizinkan</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-white/80 font-mono">33</span>
+          </div>
+          <div class="text-[11px] font-normal text-white/50 mt-0.5 truncate">Semua domain yang didukung</div>
+        </div>
+      </button>
+    </nav>
+
+
+  </aside>
+
+  <!-- Top Header Bar -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-black/50 backdrop-blur-xl">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Left: Hamburger Menu (Garis 3) + Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="openDrawerBtn" type="button" aria-label="Buka menu" class="w-10 h-10 rounded-xl glass-soft flex flex-col items-center justify-center gap-[4.5px] hover:border-white/30 hover:bg-white/10 transition shrink-0">
+          <span class="w-4 h-[1.5px] bg-white rounded-full"></span>
+          <span class="w-4 h-[1.5px] bg-white/80 rounded-full"></span>
+          <span class="w-3 h-[1.5px] bg-white/60 rounded-full self-start ml-[11px]"></span>
+        </button>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="font-semibold tracking-tight text-white text-lg truncate">bypasszamz</span>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider bg-white/10 border border-white/15 text-white/80">
+            Glass Dark
+          </span>
+        </div>
+      </div>
+
+
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- ==================== VIEW 1: MENU BYPASS ==================== -->
+    <section id="viewBypass" class="fade-in">
+      <!-- Hero Heading -->
+      <div class="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-soft text-[11px] font-medium text-white/75 mb-4">
+          <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+          <span>Deteksi otomatis &amp; bypass 33 platform</span>
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-white leading-[1.12]">
+          Lewati shortlink tanpa ribet.
+        </h1>
+        <p class="mt-3 text-sm sm:text-base text-white/55 leading-relaxed">
+          Masukkan link yang mau di-bypass di bawah. Sistem langsung mendeteksi apakah link tersedia di daftar 33 bypass tools yang didukung.
+        </p>
+      </div>
+
+      <!-- Main Glass Input Card -->
+      <div class="glass rounded-3xl p-5 sm:p-7 max-w-3xl mx-auto">
+        <form id="bypassForm" class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <label for="urlInput" class="text-xs font-medium uppercase tracking-[0.16em] text-white/60">
+              Link Target
+            </label>
+            <div class="flex items-center gap-2">
+              <button id="pasteBtn" type="button" class="text-[11px] px-2.5 py-1 rounded-lg glass-soft text-white/75 hover:text-white hover:border-white/25 transition flex items-center gap-1">
+                <i data-lucide="clipboard-paste" class="w-3 h-3"></i>
+                Tempel
+              </button>
+              <button id="clearBtn" type="button" class="hidden text-[11px] px-2.5 py-1 rounded-lg glass-soft text-white/60 hover:text-white hover:border-white/25 transition flex items-center gap-1">
+                <i data-lucide="x" class="w-3 h-3"></i>
+                Hapus
+              </button>
+            </div>
+          </div>
+
+          <!-- Input Row -->
+          <div class="relative flex flex-col sm:flex-row gap-3">
+            <div class="relative flex-1">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none">
+                <i data-lucide="link" class="w-4 h-4"></i>
+              </span>
+              <input
+                id="urlInput"
+                type="text"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://safelinku.com/... atau https://ouo.io/..."
+                class="glass-input w-full h-13 py-3.5 pl-11 pr-4 rounded-2xl text-sm text-white placeholder:text-white/30 font-mono"
+              />
+            </div>
+            <button
+              id="submitBypassBtn"
+              type="submit"
+              disabled
+              class="btn-white h-13 py-3.5 px-6 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shrink-0"
+            >
+              <i data-lucide="zap" class="w-4 h-4"></i>
+              <span id="submitBtnText">Bypass</span>
+            </button>
+          </div>
+
+          <!-- Live Instant Detection Panel -->
+          <div id="detectionPanel" class="rounded-2xl p-4 glass-soft border border-white/10 transition-all duration-200">
+            <div class="flex items-start gap-3">
+              <div id="detectIconWrap" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white/50 shrink-0 mt-0.5">
+                <i data-lucide="radar" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="detectTitle" class="text-sm font-medium text-white/80">Menunggu link dimasukkan</span>
+                  <span id="detectBadge" class="hidden text-[10px] font-mono px-2 py-0.5 rounded-full border"></span>
+                </div>
+                <p id="detectDesc" class="text-xs text-white/45 mt-1 leading-relaxed">
+                  Tempel atau ketik URL untuk langsung mengecek apakah tersedia di 33 layanan yang didukung.
+                </p>
+                <div id="detectMeta" class="hidden mt-2.5 flex flex-wrap items-center gap-2 text-[11px] font-mono text-white/65"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Extra Option: confirmUnlock for Sub4Unlock -->
+          <div id="extraOptionsBox" class="hidden glass-soft rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-medium text-white/85">Kirim konfirmasi unlock (Sub4Unlock)</div>
+              <div class="text-[11px] text-white/45">Matikan untuk ambil langsung dari payload (lebih cepat)</div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input id="confirmUnlockToggle" type="checkbox" checked class="sr-only peer" />
+              <div class="w-10 h-5 bg-white/10 rounded-full peer peer-checked:bg-white transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white peer-checked:after:bg-black after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+          </div>
+        </form>
+
+        <!-- Result Area -->
+        <div id="resultContainer" class="hidden mt-6 pt-6 border-t border-white/10 fade-in">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <span id="resultStatusDot" class="w-2 h-2 rounded-full bg-white"></span>
+              <span id="resultHeader" class="text-xs font-medium uppercase tracking-[0.16em] text-white/70">Hasil Bypass</span>
+            </div>
+            <span id="resultTimestamp" class="text-[11px] font-mono text-white/40"></span>
+          </div>
+
+          <div id="resultBody" class="space-y-3"></div>
+        </div>
+
+
+      </div>
+
+      <!-- Quick Sample Chips -->
+      <div class="max-w-3xl mx-auto mt-6 flex flex-wrap items-center justify-center gap-2">
+        <span class="text-[11px] text-white/35 mr-1">Coba cepat deteksi:</span>
+        <button type="button" data-sample="https://sfl.gl/abc123" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/65 hover:text-white hover:border-white/25 transition">sfl.gl</button>
+        <button type="button" data-sample="https://move2link.co/01b8f3a" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/65 hover:text-white hover:border-white/25 transition">move2link.co</button>
+        <button type="button" data-sample="https://sub4unlock.net/SL/1982206" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/65 hover:text-white hover:border-white/25 transition">sub4unlock.net</button>
+        <button type="button" data-sample="https://linkvertise.com/12345/demo" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/65 hover:text-white hover:border-white/25 transition">linkvertise.com</button>
+        <button type="button" data-sample="https://ouo.io/xYz123" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/65 hover:text-white hover:border-white/25 transition">ouo.io</button>
+        <button type="button" data-sample="https://contoh-tidak-ada.com/link" class="sample-btn px-3 py-1.5 rounded-full glass-soft text-[11px] font-mono text-white/45 hover:text-white hover:border-white/25 transition">link tidak didukung</button>
+      </div>
+
+      <!-- Recent History (Session only) -->
+      <div id="historySection" class="hidden max-w-3xl mx-auto mt-10">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <h2 class="text-xs font-medium uppercase tracking-[0.16em] text-white/50">Riwayat Sesi Ini</h2>
+          <button id="clearHistoryBtn" type="button" class="text-[11px] text-white/45 hover:text-white transition">Bersihkan</button>
+        </div>
+        <div id="historyList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: LINK YANG DIIZINKAN ==================== -->
+    <section id="viewAllowed" class="hidden fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full glass-soft text-[10px] uppercase tracking-[0.18em] text-white/65 mb-3">
+            <span>Bypass Tools</span>
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
+            Link yang Diizinkan
+          </h1>
+          <p class="mt-2 text-sm text-white/55">
+            Daftar lengkap 33 layanan bypass yang otomatis dideteksi dan diizinkan oleh bypasszamz.
+          </p>
+        </div>
+        <button id="backToBypassBtn" type="button" class="btn-white px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shrink-0 self-start sm:self-auto">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          Kembali ke Bypass
+        </button>
+      </div>
+
+      <!-- Search + Filter Bar -->
+      <div class="glass rounded-2xl p-4 mb-6 space-y-3">
+        <div class="relative">
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none">
+            <i data-lucide="search" class="w-4 h-4"></i>
+          </span>
+          <input
+            id="allowedSearchInput"
+            type="text"
+            placeholder="Cari nama tool atau domain (mis. safelinku, ouo, pastebin)..."
+            class="glass-input w-full py-2.5 pl-10 pr-4 rounded-xl text-sm text-white placeholder:text-white/30"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-filter="all" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Semua (33)</button>
+          <button type="button" data-filter="Shortlink" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Shortlink</button>
+          <button type="button" data-filter="Social Locker" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Social Locker</button>
+          <button type="button" data-filter="Key Gateway" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Key Gateway</button>
+          <button type="button" data-filter="Paste & Script" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Paste &amp; Script</button>
+          <button type="button" data-filter="Download" class="filter-chip px-3 py-1.5 rounded-full text-xs font-medium border transition">Download</button>
+        </div>
+      </div>
+
+      <!-- Count Info -->
+      <div class="flex items-center justify-between text-xs text-white/45 mb-3 px-1">
+        <span id="allowedCountText">Menampilkan 33 dari 33 tools</span>
+        <span class="font-mono">Status: Aktif</span>
+      </div>
+
+      <!-- Grid of All 33 Tools -->
+      <div id="allowedGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+      <!-- Empty Search State -->
+      <div id="allowedEmpty" class="hidden glass rounded-2xl p-10 text-center">
+        <div class="w-11 h-11 rounded-2xl glass-soft flex items-center justify-center mx-auto text-white/45 mb-3">
+          <i data-lucide="search-x" class="w-5 h-5"></i>
+        </div>
+        <div class="text-sm font-medium text-white/80">Tidak ada link yang cocok</div>
+        <p class="text-xs text-white/45 mt-1">Coba kata kunci atau kategori lain.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full glass border border-white/20 text-xs font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2">
+    <i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>
+    <span id="toastText">Berhasil disalin</span>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
