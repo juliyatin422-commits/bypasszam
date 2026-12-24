@@ -219,13 +219,13 @@
     <div class="mb-7">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-soft text-[11px] font-medium text-white/70 mb-3">
         <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
-        <span>Admin Panel</span>
+        <span>Admin Panel Global</span>
       </div>
       <h1 class="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
         Konfigurasi API Key
       </h1>
       <p class="mt-2 text-sm text-white/55 leading-relaxed">
-        Atur API key dan URL proxy opsional untuk <span class="font-mono text-white/80">zambypass.web.id</span>. Untuk menerapkan perubahan ke semua pengunjung di GitHub Pages, unduh <code class="font-mono text-white/80">config.json</code> lalu replace file lama di repository GitHub Anda.
+        Tempel API key baru lalu klik <span class="text-white/90 font-medium">Simpan Global</span> agar langsung aktif untuk semua pengunjung <span class="font-mono text-white/80">bypasszam.web.id</span> tanpa perlu upload ulang ke GitHub.
       </p>
     </div>
 
@@ -246,7 +246,7 @@
             type="password"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Masukkan API key baru..."
+            placeholder="Tempel API key baru di sini..."
             class="glass-input flex-1 h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
           />
           <button id="toggleVisBtn" type="button" aria-label="Tampilkan atau sembunyikan API key" class="w-12 h-12 rounded-2xl glass-soft flex items-center justify-center text-white/70 hover:text-white hover:border-white/25 transition shrink-0">
@@ -258,33 +258,30 @@
 
       <div>
         <label for="adminProxyUrl" class="block text-xs font-medium uppercase tracking-[0.16em] text-white/60 mb-2">
-          Proxy URL Opsional (Cloudflare Worker)
+          Proxy URL Opsional
         </label>
         <input
           id="adminProxyUrl"
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Kosongkan jika langsung, atau isi https://nama-worker.workers.dev"
+          placeholder="Kosongkan jika langsung ke server API"
           class="glass-input w-full h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
         />
-        <p class="mt-2 text-[11px] text-white/40 leading-relaxed">
-          Gunakan <code class="font-mono text-white/70">worker.js</code> di Cloudflare Workers (gratis) jika request langsung dari GitHub Pages terblokir browser (CORS).
-        </p>
       </div>
 
       <div class="flex flex-wrap gap-2.5">
-        <button id="saveLocalBtn" type="button" class="btn-white px-5 py-3 rounded-2xl text-sm font-semibold flex items-center gap-2">
-          <i data-lucide="save" class="w-4 h-4"></i>
-          Simpan di Browser
+        <button id="saveGlobalBtn" type="button" class="btn-white px-5 py-3 rounded-2xl text-sm font-semibold flex items-center gap-2">
+          <i data-lucide="globe" class="w-4 h-4"></i>
+          <span id="saveGlobalText">Simpan Global</span>
         </button>
-        <button id="downloadConfigBtn" type="button" class="px-5 py-3 rounded-2xl glass-soft text-sm font-medium text-white hover:border-white/30 hover:bg-white/10 transition flex items-center gap-2">
+        <button id="saveLocalBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white hover:border-white/30 hover:bg-white/10 transition flex items-center gap-2">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          Simpan Lokal
+        </button>
+        <button id="downloadConfigBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white/80 hover:text-white hover:border-white/25 transition flex items-center gap-2">
           <i data-lucide="download" class="w-4 h-4"></i>
           Unduh config.json
-        </button>
-        <button id="copyConfigBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white/80 hover:text-white hover:border-white/25 transition flex items-center gap-2">
-          <i data-lucide="copy" class="w-4 h-4"></i>
-          Salin JSON
         </button>
         <button id="resetBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white/60 hover:text-white hover:border-white/25 transition flex items-center gap-2">
           <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
@@ -292,7 +289,33 @@
         </button>
       </div>
 
+      <div id="globalFeedback" class="hidden glass-soft rounded-2xl px-4 py-3 text-xs leading-relaxed"></div>
+
+      <!-- Collapsible Supabase Connection -->
       <div class="pt-5 border-t border-white/10">
+        <button id="toggleSbBtn" type="button" class="w-full flex items-center justify-between text-xs text-white/55 hover:text-white transition">
+          <span class="flex items-center gap-2">
+            <i data-lucide="database" class="w-3.5 h-3.5"></i>
+            Koneksi Sinkronisasi Global (Supabase)
+          </span>
+          <i id="sbChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+        </button>
+        <div id="sbPanel" class="hidden mt-3 glass-soft rounded-2xl p-4 space-y-3">
+          <div>
+            <label for="sbUrlInput" class="block text-[11px] text-white/55 mb-1">Supabase Project URL</label>
+            <input id="sbUrlInput" type="text" placeholder="https://xxxxxx.supabase.co" class="glass-input w-full px-3 py-2 rounded-xl text-xs font-mono text-white placeholder:text-white/30" />
+          </div>
+          <div>
+            <label for="sbKeyInput" class="block text-[11px] text-white/55 mb-1">Supabase Anon Key</label>
+            <input id="sbKeyInput" type="password" placeholder="eyJ..." class="glass-input w-full px-3 py-2 rounded-xl text-xs font-mono text-white placeholder:text-white/30" />
+          </div>
+          <p class="text-[11px] text-white/40 leading-relaxed">
+            Isi di <code class="font-mono text-white/75">config.json</code> agar admin panel di perangkat mana pun langsung terhubung ke tabel <code class="font-mono text-white/75">app_config</code>.
+          </p>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t border-white/10">
         <div class="text-[11px] uppercase tracking-[0.16em] text-white/45 mb-2">Pratinjau config.json</div>
         <pre id="jsonPreview" class="font-mono text-xs text-white/80 bg-black/55 border border-white/10 rounded-2xl p-4 overflow-x-auto"></pre>
       </div>
@@ -307,17 +330,28 @@
   <script>
     const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
     const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
-    const DEFAULT_FALLBACK_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
+    const ADMIN_SB_URL_KEY = 'bypasszamz_sb_url';
+    const ADMIN_SB_KEY_KEY = 'bypasszamz_sb_anon_key';
+    const DEFAULT_FALLBACK_KEY = '';
 
     const adminApiKey = document.getElementById('adminApiKey');
     const adminProxyUrl = document.getElementById('adminProxyUrl');
+    const sbUrlInput = document.getElementById('sbUrlInput');
+    const sbKeyInput = document.getElementById('sbKeyInput');
+    const toggleSbBtn = document.getElementById('toggleSbBtn');
+    const sbPanel = document.getElementById('sbPanel');
+    const sbChevron = document.getElementById('sbChevron');
+
     const toggleVisBtn = document.getElementById('toggleVisBtn');
+    const saveGlobalBtn = document.getElementById('saveGlobalBtn');
+    const saveGlobalText = document.getElementById('saveGlobalText');
     const saveLocalBtn = document.getElementById('saveLocalBtn');
     const downloadConfigBtn = document.getElementById('downloadConfigBtn');
-    const copyConfigBtn = document.getElementById('copyConfigBtn');
     const resetBtn = document.getElementById('resetBtn');
+
     const keyStatusBadge = document.getElementById('keyStatusBadge');
     const keyHint = document.getElementById('keyHint');
+    const globalFeedback = document.getElementById('globalFeedback');
     const jsonPreview = document.getElementById('jsonPreview');
     const toast = document.getElementById('toast');
     const toastText = document.getElementById('toastText');
@@ -332,65 +366,191 @@
       toastTimer = setTimeout(() => {
         toast.classList.add('opacity-0', 'pointer-events-none');
         toast.classList.remove('opacity-100');
-      }, 2200);
+      }, 2400);
+    }
+
+    function showFeedback(msg, isError = false) {
+      globalFeedback.classList.remove('hidden');
+      globalFeedback.className = isError
+        ? 'glass-soft rounded-2xl px-4 py-3 text-xs leading-relaxed border border-white/25 text-white/90'
+        : 'rounded-2xl px-4 py-3 text-xs leading-relaxed bg-white/10 border border-white/30 text-white';
+      globalFeedback.textContent = msg;
+    }
+
+    function cleanSupabaseUrl(u) {
+      return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
+    function supabaseHeaders(key, extra = {}) {
+      const h = { 'apikey': key, ...extra };
+      if (String(key || '').startsWith('eyJ')) {
+        h['Authorization'] = `Bearer ${key}`;
+      }
+      return h;
+    }
+
+    function getCurrentConfigObj() {
+      return {
+        apiKey: adminApiKey.value.trim(),
+        proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, ''),
+        supabaseUrl: cleanSupabaseUrl(sbUrlInput.value),
+        supabaseAnonKey: sbKeyInput.value.trim()
+      };
     }
 
     function updatePreview() {
-      const obj = {
-        apiKey: adminApiKey.value.trim(),
-        proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, '')
-      };
-      jsonPreview.textContent = JSON.stringify(obj, null, 2);
+      const val = adminApiKey.value.trim();
+      keyHint.textContent = val.length >= 10
+        ? `Preview: ${val.slice(0, 8)}••••${val.slice(-5)}`
+        : '';
+      jsonPreview.textContent = JSON.stringify(getCurrentConfigObj(), null, 2);
     }
 
     async function initKey() {
-      let source = 'Default';
+      let source = 'Kosong';
       let currentKey = DEFAULT_FALLBACK_KEY;
       let currentProxy = '';
+      let sbUrl = '';
+      let sbKey = '';
 
       try {
         const res = await fetch('/config.json', { cache: 'no-store' });
         if (res.ok) {
           const cfg = await res.json();
-          if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
-            currentKey = cfg.apiKey.trim();
-            source = 'config.json';
-          }
-          if (cfg && typeof cfg.proxyUrl === 'string') {
-            currentProxy = cfg.proxyUrl.trim();
-          }
+          if (cfg.apiKey && cfg.apiKey.trim()) { currentKey = cfg.apiKey.trim(); source = 'config.json'; }
+          if (cfg.proxyUrl) currentProxy = cfg.proxyUrl.trim();
+          if (cfg.supabaseUrl) sbUrl = cleanSupabaseUrl(cfg.supabaseUrl);
+          if (cfg.supabaseAnonKey) sbKey = cfg.supabaseAnonKey.trim();
         }
       } catch (e) {}
 
       try {
-        const local = localStorage.getItem(ADMIN_CONFIG_KEY);
-        if (local && local.trim()) {
-          currentKey = local.trim();
-          source = 'Browser (local)';
-        }
-        const localProxy = localStorage.getItem(ADMIN_PROXY_KEY);
-        if (localProxy !== null && localProxy.trim()) {
-          currentProxy = localProxy.trim();
-        }
+        if (!sbUrl) sbUrl = (localStorage.getItem(ADMIN_SB_URL_KEY) || '').trim().replace(/\/+$/, '');
+        if (!sbKey) sbKey = (localStorage.getItem(ADMIN_SB_KEY_KEY) || '').trim();
       } catch (e) {}
+
+      // Pull active global config from Supabase
+      if (sbUrl && sbKey) {
+        try {
+          const res = await fetch(`${sbUrl}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`, {
+            headers: supabaseHeaders(sbKey),
+            cache: 'no-store'
+          });
+          if (res.ok) {
+            const rows = await res.json();
+            if (Array.isArray(rows) && rows.length > 0 && rows[0].api_key) {
+              currentKey = String(rows[0].api_key).trim();
+              currentProxy = String(rows[0].proxy_url || '').trim();
+              source = 'Global (Supabase)';
+            }
+          }
+        } catch (e) {}
+      }
 
       adminApiKey.value = currentKey;
       adminProxyUrl.value = currentProxy;
+      sbUrlInput.value = sbUrl;
+      sbKeyInput.value = sbKey;
       keyStatusBadge.textContent = `Sumber: ${source}`;
-      keyHint.textContent = currentKey.length >= 10
-        ? `Preview: ${currentKey.slice(0, 8)}••••${currentKey.slice(-5)}`
-        : '';
       updatePreview();
     }
 
-    adminApiKey.addEventListener('input', () => {
-      const val = adminApiKey.value.trim();
-      keyHint.textContent = val.length >= 10
-        ? `Preview: ${val.slice(0, 8)}••••${val.slice(-5)}`
-        : '';
-      updatePreview();
+    saveGlobalBtn.addEventListener('click', async () => {
+      const cfg = getCurrentConfigObj();
+      if (!cfg.apiKey) {
+        showFeedback('API key tidak boleh kosong.', true);
+        return;
+      }
+      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
+        sbPanel.classList.remove('hidden');
+        sbChevron.style.transform = 'rotate(180deg)';
+        showFeedback('Isi Supabase Project URL dan Anon Key terlebih dahulu di bawah agar perubahan langsung aktif secara global.', true);
+        return;
+      }
+
+      saveGlobalBtn.disabled = true;
+      saveGlobalText.textContent = 'Menyimpan...';
+
+      try {
+        const res = await fetch(`${cfg.supabaseUrl}/rest/v1/app_config?on_conflict=id`, {
+          method: 'POST',
+          headers: supabaseHeaders(cfg.supabaseAnonKey, {
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=minimal'
+          }),
+          body: JSON.stringify({
+            id: 'global',
+            api_key: cfg.apiKey,
+            proxy_url: cfg.proxyUrl,
+            updated_at: new Date().toISOString()
+          })
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          showFeedback(`Gagal menyimpan global (HTTP ${res.status}). Pastikan tabel app_config dan policy sudah dibuat di Supabase. ${errText ? 'Detail: ' + errText.slice(0, 120) : ''}`, true);
+          return;
+        }
+
+        try {
+          localStorage.setItem(ADMIN_SB_URL_KEY, cfg.supabaseUrl);
+          localStorage.setItem(ADMIN_SB_KEY_KEY, cfg.supabaseAnonKey);
+        } catch (e) {}
+
+        keyStatusBadge.textContent = 'Sumber: Global (Supabase)';
+        showFeedback('Berhasil! API key baru sudah tersimpan secara global dan langsung aktif untuk semua pengunjung bypasszam.web.id.');
+        showToast('API key global diperbarui!');
+      } catch (err) {
+        showFeedback('Gagal terhubung ke Supabase. Cek kembali URL dan koneksi internet Anda.', true);
+      } finally {
+        saveGlobalBtn.disabled = false;
+        saveGlobalText.textContent = 'Simpan Global';
+      }
     });
-    adminProxyUrl.addEventListener('input', updatePreview);
+
+    saveLocalBtn.addEventListener('click', () => {
+      const cfg = getCurrentConfigObj();
+      if (!cfg.apiKey) {
+        showToast('API key tidak boleh kosong');
+        return;
+      }
+      try {
+        localStorage.setItem(ADMIN_CONFIG_KEY, cfg.apiKey);
+        localStorage.setItem(ADMIN_PROXY_KEY, cfg.proxyUrl);
+        if (cfg.supabaseUrl) localStorage.setItem(ADMIN_SB_URL_KEY, cfg.supabaseUrl);
+        if (cfg.supabaseAnonKey) localStorage.setItem(ADMIN_SB_KEY_KEY, cfg.supabaseAnonKey);
+        keyStatusBadge.textContent = 'Sumber: Browser (local)';
+        showToast('Disimpan di browser ini');
+      } catch (e) {
+        showToast('Gagal menyimpan');
+      }
+    });
+
+    downloadConfigBtn.addEventListener('click', () => {
+      const content = JSON.stringify(getCurrentConfigObj(), null, 2);
+      const blob = new Blob([content], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'config.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('config.json diunduh');
+    });
+
+    resetBtn.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(ADMIN_CONFIG_KEY);
+        localStorage.removeItem(ADMIN_PROXY_KEY);
+      } catch (e) {}
+      adminApiKey.value = '';
+      adminProxyUrl.value = '';
+      globalFeedback.classList.add('hidden');
+      updatePreview();
+      showToast('Form direset');
+    });
 
     toggleVisBtn.addEventListener('click', () => {
       const isPwd = adminApiKey.type === 'password';
@@ -401,70 +561,13 @@
       if (window.lucide) window.lucide.createIcons();
     });
 
-    saveLocalBtn.addEventListener('click', () => {
-      const val = adminApiKey.value.trim();
-      if (!val) {
-        showToast('API key tidak boleh kosong');
-        return;
-      }
-      try {
-        localStorage.setItem(ADMIN_CONFIG_KEY, val);
-        localStorage.setItem(ADMIN_PROXY_KEY, adminProxyUrl.value.trim().replace(/\/+$/, ''));
-        keyStatusBadge.textContent = 'Sumber: Browser (local)';
-        showToast('Konfigurasi disimpan di browser ini');
-      } catch (e) {
-        showToast('Gagal menyimpan ke browser');
-      }
+    toggleSbBtn.addEventListener('click', () => {
+      const isHidden = sbPanel.classList.toggle('hidden');
+      sbChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
     });
 
-    downloadConfigBtn.addEventListener('click', () => {
-      const val = adminApiKey.value.trim();
-      if (!val) {
-        showToast('API key tidak boleh kosong');
-        return;
-      }
-      const content = JSON.stringify({
-        apiKey: val,
-        proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, '')
-      }, null, 2);
-      const blob = new Blob([content], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'config.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('config.json berhasil diunduh');
-    });
-
-    copyConfigBtn.addEventListener('click', () => {
-      const text = jsonPreview.textContent;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast('JSON disalin')).catch(() => showToast('Gagal menyalin'));
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('JSON disalin');
-      }
-    });
-
-    resetBtn.addEventListener('click', () => {
-      try {
-        localStorage.removeItem(ADMIN_CONFIG_KEY);
-        localStorage.removeItem(ADMIN_PROXY_KEY);
-      } catch (e) {}
-      adminApiKey.value = DEFAULT_FALLBACK_KEY;
-      adminProxyUrl.value = '';
-      keyStatusBadge.textContent = 'Sumber: Default';
-      keyHint.textContent = `Preview: ${DEFAULT_FALLBACK_KEY.slice(0, 8)}••••${DEFAULT_FALLBACK_KEY.slice(-5)}`;
-      updatePreview();
-      showToast('Konfigurasi direset');
+    [adminApiKey, adminProxyUrl, sbUrlInput, sbKeyInput].forEach(el => {
+      el.addEventListener('input', updatePreview);
     });
 
     initKey();
