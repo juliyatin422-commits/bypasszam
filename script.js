@@ -1,4 +1,33 @@
 const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
+const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
+const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
+let runtimeApiKey = DEFAULT_API_KEY;
+let runtimeProxyUrl = '';
+
+async function loadRuntimeApiKey() {
+  try {
+    const res = await fetch('./config.json', { cache: 'no-store' });
+    if (res.ok) {
+      const cfg = await res.json();
+      if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
+        runtimeApiKey = cfg.apiKey.trim();
+      }
+      if (cfg && typeof cfg.proxyUrl === 'string') {
+        runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
+      }
+    }
+  } catch (e) {}
+  try {
+    const localKey = localStorage.getItem(ADMIN_CONFIG_KEY);
+    if (localKey && localKey.trim()) {
+      runtimeApiKey = localKey.trim();
+    }
+    const localProxy = localStorage.getItem(ADMIN_PROXY_KEY);
+    if (localProxy !== null && localProxy.trim()) {
+      runtimeProxyUrl = localProxy.trim().replace(/\/+$/, '');
+    }
+  } catch (e) {}
+}
     const STORAGE_KEY = 'bypasszamz_history_v1';
 
     // Complete 33 Bypass Tools
@@ -632,11 +661,15 @@ const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 
     // Build Request URL
     function buildApiUrl(tool, targetUrl) {
-      const base = `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve`;
       const params = new URLSearchParams({ url: targetUrl });
       if (tool.id === 'sub4unlock') {
         params.set('confirmUnlock', confirmUnlockToggle.checked ? 'true' : 'false');
       }
+      if (runtimeProxyUrl) {
+        params.set('slug', tool.slug);
+        return `${runtimeProxyUrl}/?${params.toString()}`;
+      }
+      const base = `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve`;
       return `${base}?${params.toString()}`;
     }
 
@@ -850,7 +883,7 @@ const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 
       const tool = state.detectedTool;
       const targetUrl = state.normalizedUrl;
-      const apiKey = DEFAULT_API_KEY;
+      const apiKey = runtimeApiKey;
       const apiUrl = buildApiUrl(tool, targetUrl);
 
       state.loading = true;
@@ -858,11 +891,10 @@ const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
       submitBtnText.textContent = 'Memproses...';
 
       try {
+        const fetchHeaders = runtimeProxyUrl ? {} : { 'x-api-key': apiKey };
         const res = await fetch(apiUrl, {
           method: 'GET',
-          headers: {
-            'x-api-key': apiKey
-          }
+          headers: fetchHeaders
         });
 
         let payload = null;
@@ -1026,6 +1058,7 @@ const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 
     // Init
     (function init() {
+      loadRuntimeApiKey();
       state.history = loadHistory();
       renderHistory();
       setView('bypass');
