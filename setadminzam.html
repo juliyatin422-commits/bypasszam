@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konfigurasi API — bypasszamz</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+:root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: #050506;
+      color: #f5f5f7;
+      font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Clean dark background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: #050506;
+    }
+
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+      background-size: 52px 52px;
+      mask-image: radial-gradient(ellipse 80% 65% at 50% 30%, #000 20%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 30%, #000 20%, transparent 100%);
+    }
+
+
+
+    /* Glassmorphism core surfaces */
+    .glass {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.02) 100%);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    .glass-soft {
+      background: rgba(255, 255, 255, 0.035);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-card {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, rgba(15, 15, 18, 0.55) 100%);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.24);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.085) 0%, rgba(20, 20, 24, 0.68) 100%);
+      transform: translateY(-2px);
+    }
+
+    .glass-input {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+
+    .glass-input:focus {
+      outline: none;
+      border-color: rgba(255, 255, 255, 0.45);
+      background: rgba(0, 0, 0, 0.6);
+      box-shadow:
+        0 0 0 3px rgba(255, 255, 255, 0.08),
+        inset 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-white {
+      background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+      color: #09090b;
+      box-shadow:
+        0 8px 24px rgba(255, 255, 255, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+
+    .btn-white:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow:
+        0 12px 30px rgba(255, 255, 255, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
+    }
+
+    .btn-white:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-white:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Drawer transition */
+    #sidebarDrawer {
+      transform: translateX(-105%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #sidebarDrawer.open {
+      transform: translateX(0);
+    }
+
+    #drawerBackdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    #drawerBackdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar {
+      width: 0px;
+      height: 0px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: transparent;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.28s ease-out both;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pulse-dot {
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.6; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+  </style>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="relative">
+  <div class="ambient-bg"></div>
+  <div class="grid-overlay"></div>
+
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-black/50 backdrop-blur-xl">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2.5 text-white hover:opacity-85 transition">
+        <span class="w-9 h-9 rounded-xl glass-soft flex items-center justify-center">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        </span>
+        <div>
+          <span class="font-semibold tracking-tight text-white text-base block leading-tight">bypasszamz</span>
+          <span class="text-[10px] uppercase tracking-[0.18em] text-white/45 block">/setadminzam</span>
+        </div>
+      </a>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14 fade-in">
+    <div class="mb-7">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-soft text-[11px] font-medium text-white/70 mb-3">
+        <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+        <span>Admin Panel</span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
+        Konfigurasi API Key
+      </h1>
+      <p class="mt-2 text-sm text-white/55 leading-relaxed">
+        Atur API key dan URL proxy opsional untuk <span class="font-mono text-white/80">zambypass.web.id</span>. Untuk menerapkan perubahan ke semua pengunjung di GitHub Pages, unduh <code class="font-mono text-white/80">config.json</code> lalu replace file lama di repository GitHub Anda.
+      </p>
+    </div>
+
+    <div class="glass rounded-3xl p-5 sm:p-7 space-y-6">
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label for="adminApiKey" class="text-xs font-medium uppercase tracking-[0.16em] text-white/60">
+            API Key Aktif
+          </label>
+          <span id="keyStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/80">
+            Memuat...
+          </span>
+        </div>
+
+        <div class="flex gap-2">
+          <input
+            id="adminApiKey"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Masukkan API key baru..."
+            class="glass-input flex-1 h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
+          />
+          <button id="toggleVisBtn" type="button" aria-label="Tampilkan atau sembunyikan API key" class="w-12 h-12 rounded-2xl glass-soft flex items-center justify-center text-white/70 hover:text-white hover:border-white/25 transition shrink-0">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <p id="keyHint" class="mt-2 text-[11px] font-mono text-white/40"></p>
+      </div>
+
+      <div>
+        <label for="adminProxyUrl" class="block text-xs font-medium uppercase tracking-[0.16em] text-white/60 mb-2">
+          Proxy URL Opsional (Cloudflare Worker)
+        </label>
+        <input
+          id="adminProxyUrl"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Kosongkan jika langsung, atau isi https://nama-worker.workers.dev"
+          class="glass-input w-full h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
+        />
+        <p class="mt-2 text-[11px] text-white/40 leading-relaxed">
+          Gunakan <code class="font-mono text-white/70">worker.js</code> di Cloudflare Workers (gratis) jika request langsung dari GitHub Pages terblokir browser (CORS).
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-2.5">
+        <button id="saveLocalBtn" type="button" class="btn-white px-5 py-3 rounded-2xl text-sm font-semibold flex items-center gap-2">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          Simpan di Browser
+        </button>
+        <button id="downloadConfigBtn" type="button" class="px-5 py-3 rounded-2xl glass-soft text-sm font-medium text-white hover:border-white/30 hover:bg-white/10 transition flex items-center gap-2">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          Unduh config.json
+        </button>
+        <button id="copyConfigBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white/80 hover:text-white hover:border-white/25 transition flex items-center gap-2">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          Salin JSON
+        </button>
+        <button id="resetBtn" type="button" class="px-4 py-3 rounded-2xl glass-soft text-sm font-medium text-white/60 hover:text-white hover:border-white/25 transition flex items-center gap-2">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          Reset
+        </button>
+      </div>
+
+      <div class="pt-5 border-t border-white/10">
+        <div class="text-[11px] uppercase tracking-[0.16em] text-white/45 mb-2">Pratinjau config.json</div>
+        <pre id="jsonPreview" class="font-mono text-xs text-white/80 bg-black/55 border border-white/10 rounded-2xl p-4 overflow-x-auto"></pre>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full glass border border-white/20 text-xs font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2">
+    <i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>
+    <span id="toastText">Tersimpan</span>
+  </div>
+
+  <script>
+    const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
+    const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
+    const DEFAULT_FALLBACK_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
+
+    const adminApiKey = document.getElementById('adminApiKey');
+    const adminProxyUrl = document.getElementById('adminProxyUrl');
+    const toggleVisBtn = document.getElementById('toggleVisBtn');
+    const saveLocalBtn = document.getElementById('saveLocalBtn');
+    const downloadConfigBtn = document.getElementById('downloadConfigBtn');
+    const copyConfigBtn = document.getElementById('copyConfigBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const keyStatusBadge = document.getElementById('keyStatusBadge');
+    const keyHint = document.getElementById('keyHint');
+    const jsonPreview = document.getElementById('jsonPreview');
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+        toast.classList.remove('opacity-100');
+      }, 2200);
+    }
+
+    function updatePreview() {
+      const obj = {
+        apiKey: adminApiKey.value.trim(),
+        proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, '')
+      };
+      jsonPreview.textContent = JSON.stringify(obj, null, 2);
+    }
+
+    async function initKey() {
+      let source = 'Default';
+      let currentKey = DEFAULT_FALLBACK_KEY;
+      let currentProxy = '';
+
+      try {
+        const res = await fetch('/config.json', { cache: 'no-store' });
+        if (res.ok) {
+          const cfg = await res.json();
+          if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
+            currentKey = cfg.apiKey.trim();
+            source = 'config.json';
+          }
+          if (cfg && typeof cfg.proxyUrl === 'string') {
+            currentProxy = cfg.proxyUrl.trim();
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const local = localStorage.getItem(ADMIN_CONFIG_KEY);
+        if (local && local.trim()) {
+          currentKey = local.trim();
+          source = 'Browser (local)';
+        }
+        const localProxy = localStorage.getItem(ADMIN_PROXY_KEY);
+        if (localProxy !== null && localProxy.trim()) {
+          currentProxy = localProxy.trim();
+        }
+      } catch (e) {}
+
+      adminApiKey.value = currentKey;
+      adminProxyUrl.value = currentProxy;
+      keyStatusBadge.textContent = `Sumber: ${source}`;
+      keyHint.textContent = currentKey.length >= 10
+        ? `Preview: ${currentKey.slice(0, 8)}••••${currentKey.slice(-5)}`
+        : '';
+      updatePreview();
+    }
+
+    adminApiKey.addEventListener('input', () => {
+      const val = adminApiKey.value.trim();
+      keyHint.textContent = val.length >= 10
+        ? `Preview: ${val.slice(0, 8)}••••${val.slice(-5)}`
+        : '';
+      updatePreview();
+    });
+    adminProxyUrl.addEventListener('input', updatePreview);
+
+    toggleVisBtn.addEventListener('click', () => {
+      const isPwd = adminApiKey.type === 'password';
+      adminApiKey.type = isPwd ? 'text' : 'password';
+      toggleVisBtn.innerHTML = isPwd
+        ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+        : '<i data-lucide="eye" class="w-4 h-4"></i>';
+      if (window.lucide) window.lucide.createIcons();
+    });
+
+    saveLocalBtn.addEventListener('click', () => {
+      const val = adminApiKey.value.trim();
+      if (!val) {
+        showToast('API key tidak boleh kosong');
+        return;
+      }
+      try {
+        localStorage.setItem(ADMIN_CONFIG_KEY, val);
+        localStorage.setItem(ADMIN_PROXY_KEY, adminProxyUrl.value.trim().replace(/\/+$/, ''));
+        keyStatusBadge.textContent = 'Sumber: Browser (local)';
+        showToast('Konfigurasi disimpan di browser ini');
+      } catch (e) {
+        showToast('Gagal menyimpan ke browser');
+      }
+    });
+
+    downloadConfigBtn.addEventListener('click', () => {
+      const val = adminApiKey.value.trim();
+      if (!val) {
+        showToast('API key tidak boleh kosong');
+        return;
+      }
+      const content = JSON.stringify({
+        apiKey: val,
+        proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, '')
+      }, null, 2);
+      const blob = new Blob([content], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'config.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('config.json berhasil diunduh');
+    });
+
+    copyConfigBtn.addEventListener('click', () => {
+      const text = jsonPreview.textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('JSON disalin')).catch(() => showToast('Gagal menyalin'));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('JSON disalin');
+      }
+    });
+
+    resetBtn.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(ADMIN_CONFIG_KEY);
+        localStorage.removeItem(ADMIN_PROXY_KEY);
+      } catch (e) {}
+      adminApiKey.value = DEFAULT_FALLBACK_KEY;
+      adminProxyUrl.value = '';
+      keyStatusBadge.textContent = 'Sumber: Default';
+      keyHint.textContent = `Preview: ${DEFAULT_FALLBACK_KEY.slice(0, 8)}••••${DEFAULT_FALLBACK_KEY.slice(-5)}`;
+      updatePreview();
+      showToast('Konfigurasi direset');
+    });
+
+    initKey();
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
