@@ -1,10 +1,30 @@
+/* Supabase key-safe helpers */
+function cleanSupabaseUrl(u) {
+  return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+}
+
+function supabaseHeaders(key, extra = {}) {
+  const h = { 'apikey': key, ...extra };
+  if (String(key || '').startsWith('eyJ')) {
+    h['Authorization'] = `Bearer ${key}`;
+  }
+  return h;
+}
+
 const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
 const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
 let runtimeApiKey = DEFAULT_API_KEY;
 let runtimeProxyUrl = '';
+let runtimeSupabaseUrl = '';
+let runtimeSupabaseKey = '';
+let staticDatabase = {};
+
+const ADMIN_SB_URL_KEY = 'bypasszamz_sb_url';
+const ADMIN_SB_KEY_KEY = 'bypasszamz_sb_anon_key';
 
 async function loadRuntimeApiKey() {
+  // 1) Read config.json first
   try {
     const res = await fetch('./config.json', { cache: 'no-store' });
     if (res.ok) {
@@ -15,8 +35,52 @@ async function loadRuntimeApiKey() {
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
       }
+      if (cfg && typeof cfg.supabaseUrl === 'string') {
+        runtimeSupabaseUrl = cleanSupabaseUrl(cfg.supabaseUrl);
+      }
+      if (cfg && typeof cfg.supabaseAnonKey === 'string') {
+        runtimeSupabaseKey = cfg.supabaseAnonKey.trim();
+      }
     }
   } catch (e) {}
+
+  // 2) Allow browser-saved Supabase credentials if config.json leaves them blank
+  try {
+    if (!runtimeSupabaseUrl) {
+      const lu = localStorage.getItem(ADMIN_SB_URL_KEY);
+      if (lu && lu.trim()) runtimeSupabaseUrl = cleanSupabaseUrl(lu);
+    }
+    if (!runtimeSupabaseKey) {
+      const lk = localStorage.getItem(ADMIN_SB_KEY_KEY);
+      if (lk && lk.trim()) runtimeSupabaseKey = lk.trim();
+    }
+  } catch (e) {}
+
+  // 3) Pull GLOBAL API key & proxy from Supabase app_config table (overrides config.json for ALL visitors)
+  if (runtimeSupabaseUrl && runtimeSupabaseKey) {
+    try {
+      const endpoint = `${runtimeSupabaseUrl}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`;
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: supabaseHeaders(runtimeSupabaseKey)
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          if (rows[0].api_key && String(rows[0].api_key).trim()) {
+            runtimeApiKey = String(rows[0].api_key).trim();
+          }
+          if (typeof rows[0].proxy_url === 'string') {
+            runtimeProxyUrl = rows[0].proxy_url.trim().replace(/\/+$/, '');
+          }
+          return;
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 4) Fallback to local browser override if Supabase is not configured or empty
   try {
     const localKey = localStorage.getItem(ADMIN_CONFIG_KEY);
     if (localKey && localKey.trim()) {
@@ -75,8 +139,106 @@ function isRetryableError(status, message) {
     m.includes('try again') ||
     m.includes('right now') ||
     m.includes('timeout') ||
-    m.includes('busy')
+    m.includes('busy') ||
+    m.includes('failing upstream') ||
+    m.includes('retry shortly')
   );
+}
+
+function normalizeDbKey(url) {
+  return String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+}
+
+function hashDbKey(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) {
+    h = ((h << 5) + h) ^ str.charCodeAt(i);
+  }
+  return 'lnk_' + (h >>> 0).toString(16);
+}
+
+async function loadStaticDatabase() {
+  try {
+    const res = await fetch('./database.json', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && typeof data === 'object') {
+        staticDatabase = data;
+      }
+    }
+  } catch (e) {}
+}
+
+async function saveToRemoteDb(inputUrl, toolId, payload) {
+  if (!runtimeSupabaseUrl || !runtimeSupabaseKey) return;
+  try {
+    const norm = normalizeDbKey(inputUrl);
+    const dataObj = payload?.data ?? payload;
+    const primary = extractPrimaryResult(dataObj);
+    const resultUrl = primary ? primary.value : null;
+
+    await fetch(`${runtimeSupabaseUrl}/rest/v1/bypass_links?on_conflict=url_key`, {
+      method: 'POST',
+      headers: supabaseHeaders(runtimeSupabaseKey, {
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      }),
+      body: JSON.stringify({
+        url_key: norm,
+        input_url: inputUrl,
+        tool_id: toolId,
+        result_url: resultUrl,
+        payload: payload,
+        updated_at: new Date().toISOString()
+      })
+    });
+  } catch (e) {}
+}
+
+async function getFromRemoteDb(inputUrl) {
+  if (!runtimeSupabaseUrl || !runtimeSupabaseKey) return null;
+  try {
+    const norm = normalizeDbKey(inputUrl);
+    const endpoint = `${runtimeSupabaseUrl}/rest/v1/bypass_links?url_key=eq.${encodeURIComponent(norm)}&select=payload,result_url,updated_at&limit=1`;
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: supabaseHeaders(runtimeSupabaseKey)
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const row = rows[0];
+        if (row.payload) return row.payload;
+        if (row.result_url) {
+          return {
+            data: { finalUrl: row.result_url },
+            timestamp: row.updated_at || new Date().toISOString()
+          };
+        }
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function getFromStaticDb(inputUrl) {
+  const norm = normalizeDbKey(inputUrl);
+  for (const k of Object.keys(staticDatabase)) {
+    if (k.startsWith('_')) continue;
+    const entry = staticDatabase[k];
+    if (!entry) continue;
+    if (normalizeDbKey(k) === norm || normalizeDbKey(entry.inputUrl) === norm) {
+      if (entry.payload) return entry.payload;
+      if (entry.resultUrl) {
+        return {
+          data: { finalUrl: entry.resultUrl },
+          timestamp: entry.updatedAt || new Date().toISOString()
+        };
+      }
+    }
+  }
+  return null;
 }
 
     // Complete 33 Bypass Tools
@@ -841,6 +1003,7 @@ function isRetryableError(status, message) {
 
       // Save to local cache for instant reuse if upstream fails later
       saveCacheEntry(inputUrl, tool.id, payload);
+      saveToRemoteDb(inputUrl, tool.id, payload);
 
       // Save to session history
       state.history.unshift({
@@ -971,11 +1134,23 @@ function isRetryableError(status, message) {
           await new Promise(resolve => setTimeout(resolve, 1200 * attempt));
         }
 
-        // Fallback to cached result if this exact link succeeded previously
+        // Fallback chain: 1) Remote Database (Firebase RTDB) -> 2) database.json -> 3) Browser cache
+        const remotePayload = await getFromRemoteDb(targetUrl);
+        if (remotePayload) {
+          renderSuccessResult(tool, targetUrl, remotePayload, apiUrl);
+          showToast('Diambil dari database');
+          return;
+        }
+        const staticPayload = getFromStaticDb(targetUrl);
+        if (staticPayload) {
+          renderSuccessResult(tool, targetUrl, staticPayload, apiUrl);
+          showToast('Diambil dari database');
+          return;
+        }
         const cached = getCacheEntry(targetUrl);
         if (cached && cached.payload) {
           renderSuccessResult(tool, targetUrl, cached.payload, apiUrl);
-          showToast('Menampilkan hasil tersimpan (cache)');
+          showToast('Menampilkan hasil tersimpan');
           return;
         }
 
@@ -1127,6 +1302,7 @@ function isRetryableError(status, message) {
     // Init
     (function init() {
       loadRuntimeApiKey();
+      loadStaticDatabase();
       state.history = loadHistory();
       renderHistory();
       setView('bypass');
