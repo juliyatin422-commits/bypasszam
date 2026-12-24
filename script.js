@@ -29,6 +29,55 @@ async function loadRuntimeApiKey() {
   } catch (e) {}
 }
     const STORAGE_KEY = 'bypasszamz_history_v1';
+const CACHE_KEY = 'bypasszamz_cache_v1';
+
+function loadCache() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveCacheEntry(url, toolId, payload) {
+  try {
+    const cache = loadCache();
+    cache[url] = {
+      toolId,
+      payload,
+      savedAt: Date.now()
+    };
+    const keys = Object.keys(cache);
+    if (keys.length > 200) {
+      keys.sort((a, b) => cache[a].savedAt - cache[b].savedAt);
+      for (let i = 0; i < keys.length - 200; i++) {
+        delete cache[keys[i]];
+      }
+    }
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  } catch (e) {}
+}
+
+function getCacheEntry(url) {
+  const cache = loadCache();
+  return cache[url] || null;
+}
+
+function isRetryableError(status, message) {
+  const m = String(message || '').toLowerCase();
+  return (
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    m.includes('try again') ||
+    m.includes('right now') ||
+    m.includes('timeout') ||
+    m.includes('busy')
+  );
+}
 
     // Complete 33 Bypass Tools
     const BYPASS_TOOLS = [
@@ -778,7 +827,7 @@ async function loadRuntimeApiKey() {
         <details class="glass-soft rounded-xl border border-white/10 overflow-hidden">
           <summary class="cursor-pointer px-4 py-2.5 text-xs text-white/55 hover:text-white/85 flex items-center justify-between select-none">
             <span>Respons JSON Lengkap</span>
-            <span class="font-mono text-[10px]">${escapeHtml(apiUrl.split('?')[0].replace('https://api.zapi.ink', ''))}</span>
+            <span class="font-mono text-[10px]">JSON</span>
           </summary>
           <div class="px-4 pb-3">
             <pre class="font-mono text-[11px] text-white/75 bg-black/60 p-3 rounded-lg border border-white/10 max-h-52 overflow-auto">${escapeHtml(rawJson)}</pre>
@@ -789,6 +838,9 @@ async function loadRuntimeApiKey() {
       resultBody.innerHTML = html;
       attachDynamicCopyHandlers();
       refreshIcons();
+
+      // Save to local cache for instant reuse if upstream fails later
+      saveCacheEntry(inputUrl, tool.id, payload);
 
       // Save to session history
       state.history.unshift({
@@ -804,37 +856,25 @@ async function loadRuntimeApiKey() {
       renderHistory();
     }
 
-    function renderErrorResult(tool, errMessage, apiUrl, apiKey) {
+    function renderErrorResult(tool, errMessage) {
       resultContainer.classList.remove('hidden');
       resultStatusDot.className = 'w-2 h-2 rounded-full bg-white/40';
       resultHeader.textContent = `Gagal Bypass • ${tool.name}`;
       resultTimestamp.textContent = new Date().toLocaleTimeString('id-ID');
 
-      const curlCmd = `curl -X GET "${apiUrl}" -H "x-api-key: ${apiKey}"`;
-
       resultBody.innerHTML = `
-        <div class="rounded-2xl p-4 bg-black/55 border border-white/15 space-y-3">
+        <div class="rounded-2xl p-4 bg-black/55 border border-white/15 space-y-2.5">
           <div class="flex items-start gap-2.5">
             <i data-lucide="alert-triangle" class="w-4 h-4 text-white/70 shrink-0 mt-0.5"></i>
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-white/90">${escapeHtml(errMessage)}</div>
               <p class="text-xs text-white/45 mt-1 leading-relaxed">
-                Pastikan URL target benar, API key aktif, dan koneksi tidak dibatasi. Anda juga bisa mencoba langsung menggunakan perintah cURL di bawah.
+                Server penyedia belum bisa memproses link ini saat ini. Silakan coba lagi beberapa saat lagi atau gunakan link lain.
               </p>
             </div>
           </div>
-          <div class="bg-black/70 border border-white/10 rounded-xl p-3 font-mono text-[11px] text-white/70 break-all">
-            ${escapeHtml(curlCmd)}
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" data-copy="${escapeHtml(curlCmd)}" class="copy-dynamic-btn px-3.5 py-1.5 rounded-xl glass-soft text-xs font-medium text-white hover:border-white/30 transition flex items-center gap-1.5">
-              <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
-              Salin cURL
-            </button>
-          </div>
         </div>
       `;
-      attachDynamicCopyHandlers();
       refreshIcons();
     }
 
@@ -888,30 +928,58 @@ async function loadRuntimeApiKey() {
 
       state.loading = true;
       submitBypassBtn.disabled = true;
-      submitBtnText.textContent = 'Memproses...';
+
+      const maxAttempts = 3;
+      let lastError = 'Gagal memproses link saat ini.';
 
       try {
-        const fetchHeaders = runtimeProxyUrl ? {} : { 'x-api-key': apiKey };
-        const res = await fetch(apiUrl, {
-          method: 'GET',
-          headers: fetchHeaders
-        });
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          submitBtnText.textContent = attempt === 1 ? 'Memproses...' : `Mencoba (${attempt}/${maxAttempts})...`;
 
-        let payload = null;
-        try {
-          payload = await res.json();
-        } catch (parseErr) {
-          payload = null;
+          try {
+            const fetchHeaders = runtimeProxyUrl ? {} : { 'x-api-key': apiKey };
+            const res = await fetch(apiUrl, {
+              method: 'GET',
+              headers: fetchHeaders
+            });
+
+            let payload = null;
+            try {
+              payload = await res.json();
+            } catch (parseErr) {
+              payload = null;
+            }
+
+            if (res.ok && payload) {
+              renderSuccessResult(tool, targetUrl, payload, apiUrl);
+              return;
+            }
+
+            const msg = payload?.message || payload?.error || `HTTP ${res.status}: gagal menghubungi server bypass.`;
+            lastError = msg;
+
+            if (!isRetryableError(res.status, msg) || attempt === maxAttempts) {
+              break;
+            }
+          } catch (err) {
+            lastError = 'Tidak dapat terhubung ke server bypass dari browser ini (jaringan/pembatasan browser).';
+            if (attempt === maxAttempts) {
+              break;
+            }
+          }
+
+          await new Promise(resolve => setTimeout(resolve, 1200 * attempt));
         }
 
-        if (!res.ok) {
-          const msg = payload?.message || payload?.error || `HTTP ${res.status}: gagal menghubungi server bypass.`;
-          renderErrorResult(tool, msg, apiUrl, apiKey);
-        } else {
-          renderSuccessResult(tool, targetUrl, payload, apiUrl);
+        // Fallback to cached result if this exact link succeeded previously
+        const cached = getCacheEntry(targetUrl);
+        if (cached && cached.payload) {
+          renderSuccessResult(tool, targetUrl, cached.payload, apiUrl);
+          showToast('Menampilkan hasil tersimpan (cache)');
+          return;
         }
-      } catch (err) {
-        renderErrorResult(tool, 'Tidak dapat terhubung ke server bypass dari browser ini (jaringan/pembatasan browser).', apiUrl, apiKey);
+
+        renderErrorResult(tool, lastError);
       } finally {
         state.loading = false;
         submitBtnText.textContent = 'Bypass';
