@@ -1,4 +1,6 @@
 {
   "apiKey": "zpi_9oncw7vpjs2fs756i4110u1kcd",
-  "proxyUrl": ""
+  "proxyUrl": "",
+  "supabaseUrl": "https://vwbbhxuyleesjtpezxet.supabase.co",
+  "supabaseAnonKey": "sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4"
 }
