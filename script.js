@@ -1,3 +1,117 @@
+
+/* ==================== DAILY LIMIT (3/hari, reset 04:00 WIB) ==================== */
+const DAILY_LIMIT_MAX = 3;
+const DAILY_LIMIT_KEY = 'bypasszamz_daily_limit_v1';
+
+function getJakartaNowParts() {
+  const now = new Date();
+  // Shift UTC timestamp to WIB (UTC+7)
+  const wibMs = now.getTime() + (7 * 60 * 60 * 1000);
+  const wib = new Date(wibMs);
+  return {
+    nowMs: now.getTime(),
+    year: wib.getUTCFullYear(),
+    month: wib.getUTCMonth(),
+    day: wib.getUTCDate(),
+    hour: wib.getUTCHours(),
+    minute: wib.getUTCMinutes()
+  };
+}
+
+function getCurrentCycleKey() {
+  const p = getJakartaNowParts();
+  // Reset at 04:00 WIB: before 04:00 belongs to previous calendar date
+  const cycleDate = new Date(Date.UTC(p.year, p.month, p.day));
+  if (p.hour < 4) {
+    cycleDate.setUTCDate(cycleDate.getUTCDate() - 1);
+  }
+  const y = cycleDate.getUTCFullYear();
+  const m = String(cycleDate.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(cycleDate.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getNextResetMs() {
+  const p = getJakartaNowParts();
+  const targetWib = new Date(Date.UTC(p.year, p.month, p.day, 4, 0, 0, 0));
+  if (p.hour >= 4) {
+    targetWib.setUTCDate(targetWib.getUTCDate() + 1);
+  }
+  // Convert WIB UTC-shifted ms back to real UTC ms
+  return targetWib.getTime() - (7 * 60 * 60 * 1000);
+}
+
+function formatCountdown(ms) {
+  if (ms <= 0) return 'sebentar lagi';
+  const totalMin = Math.ceil(ms / 60000);
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hrs > 0) return `${hrs} jam ${mins} mnt lagi`;
+  return `${mins} mnt lagi`;
+}
+
+function loadDailyLimit() {
+  const cycle = getCurrentCycleKey();
+  try {
+    const raw = localStorage.getItem(DAILY_LIMIT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.cycle === cycle && typeof parsed.used === 'number') {
+        return { cycle, used: Math.min(Math.max(0, parsed.used), DAILY_LIMIT_MAX) };
+      }
+    }
+  } catch (e) {}
+  return { cycle, used: 0 };
+}
+
+function saveDailyLimit(data) {
+  try {
+    localStorage.setItem(DAILY_LIMIT_KEY, JSON.stringify(data));
+  } catch (e) {}
+}
+
+function getRemainingLimit() {
+  const info = loadDailyLimit();
+  return Math.max(0, DAILY_LIMIT_MAX - info.used);
+}
+
+function consumeDailyLimit() {
+  const info = loadDailyLimit();
+  if (info.used < DAILY_LIMIT_MAX) {
+    info.used += 1;
+    saveDailyLimit(info);
+  }
+  updateLimitUI();
+}
+
+function updateLimitUI() {
+  const remEl = document.getElementById('limitRemainingText');
+  const resetEl = document.getElementById('limitResetText');
+  const barsEl = document.getElementById('limitBars');
+  if (!remEl || !resetEl || !barsEl) return;
+
+  const remaining = getRemainingLimit();
+  const countdown = formatCountdown(getNextResetMs() - Date.now());
+
+  remEl.textContent = `${remaining} / ${DAILY_LIMIT_MAX}`;
+  if (remaining === 0) {
+    remEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-white/50 tabular-nums';
+    resetEl.textContent = `Limit habis • Reset jam 04:00 WIB (${countdown})`;
+  } else {
+    remEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-white tabular-nums';
+    resetEl.textContent = `Reset 04:00 WIB (${countdown}) • Error tidak mengurangi limit`;
+  }
+
+  let barsHtml = '';
+  for (let i = 0; i < DAILY_LIMIT_MAX; i++) {
+    const active = i < remaining;
+    barsHtml += active
+      ? '<span class="w-5 h-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.35)] transition-all"></span>'
+      : '<span class="w-5 h-1.5 rounded-full bg-white/15 transition-all"></span>';
+  }
+  barsEl.innerHTML = barsHtml;
+}
+
 /* Supabase key-safe helpers */
 function cleanSupabaseUrl(u) {
   return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
@@ -1084,6 +1198,12 @@ function getFromStaticDb(inputUrl) {
       e.preventDefault();
       if (!state.detectedTool || !state.normalizedUrl || state.loading) return;
 
+      if (getRemainingLimit() <= 0) {
+        const cd = formatCountdown(getNextResetMs() - Date.now());
+        renderErrorResult(state.detectedTool, `Limit harian habis (0 / ${DAILY_LIMIT_MAX}). Reset kembali jam 04:00 WIB (${cd}).`);
+        return;
+      }
+
       const tool = state.detectedTool;
       const targetUrl = state.normalizedUrl;
       const apiKey = runtimeApiKey;
@@ -1114,6 +1234,7 @@ function getFromStaticDb(inputUrl) {
             }
 
             if (res.ok && payload) {
+              consumeDailyLimit();
               renderSuccessResult(tool, targetUrl, payload, apiUrl);
               return;
             }
@@ -1303,6 +1424,8 @@ function getFromStaticDb(inputUrl) {
     (function init() {
       loadRuntimeApiKey();
       loadStaticDatabase();
+      updateLimitUI();
+      setInterval(updateLimitUI, 60000);
       state.history = loadHistory();
       renderHistory();
       setView('bypass');
