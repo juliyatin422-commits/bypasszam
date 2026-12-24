@@ -122,6 +122,27 @@
         </p>
       </div>
 
+      <!-- Daily Limit Indicator (3/hari, reset jam 04:00 WIB) -->
+      <div class="glass-soft rounded-2xl px-4 py-3 max-w-3xl mx-auto mb-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-white shrink-0">
+            <i data-lucide="gauge" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-medium text-white/90">Limit Harian</span>
+              <span id="limitRemainingText" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white tabular-nums">3 / 3</span>
+            </div>
+            <div id="limitResetText" class="text-[11px] text-white/45 mt-0.5 truncate">Reset setiap jam 04:00 WIB • Gagal tidak mengurangi limit</div>
+          </div>
+        </div>
+        <div id="limitBars" class="flex items-center gap-1.5 shrink-0" aria-label="Sisa limit harian">
+          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+        </div>
+      </div>
+
       <!-- Main Glass Input Card -->
       <div class="glass rounded-3xl p-5 sm:p-7 max-w-3xl mx-auto">
         <form id="bypassForm" class="space-y-4">
