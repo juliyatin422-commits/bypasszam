@@ -219,59 +219,552 @@ body {
   50% { opacity: 1; transform: scale(1.2); }
 }
 
+/* Keep slide-out drawer strictly full-height fixed on every theme */
+#sidebarDrawer {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  z-index: 50 !important;
+}
+
+/* ==================== FLOATING BOTTOM NAVIGATION (Center Action Button) ==================== */
+.floating-nav {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 60 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px;
+  min-width: 268px;
+  max-width: calc(100vw - 32px);
+  border-radius: 9999px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.08) 45%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  backdrop-filter: blur(36px) saturate(200%);
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.fnav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 68px;
+  padding: 6px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+
+.fnav-item:hover {
+  color: #ffffff;
+}
+
+.fnav-item.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.fnav-center-btn {
+  width: 54px;
+  height: 54px;
+  margin-top: -28px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+  color: #09090b;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 10px 28px rgba(255, 255, 255, 0.28),
+    0 14px 28px rgba(0, 0, 0, 0.65),
+    inset 0 2px 0 rgba(255, 255, 255, 1);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  flex-shrink: 0;
+}
+
+.fnav-center-btn:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow:
+    0 14px 34px rgba(255, 255, 255, 0.36),
+    0 16px 32px rgba(0, 0, 0, 0.7),
+    inset 0 2px 0 rgba(255, 255, 255, 1);
+}
+
+.fnav-center-btn:active {
+  transform: scale(0.96);
+}
+
 /* ==================== THEME: GLASSMORPHISM (Gratis / Optional) ==================== */
+body.theme-glass .floating-nav {
+  display: none !important;
+}
+
 body.theme-glass .glass,
 body.theme-glass .liquid-glass {
-  background: rgba(255, 255, 255, 0.045);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 16px 36px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
 body.theme-glass .glass-soft,
 body.theme-glass .liquid-pill {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.025);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: none;
 }
 
-/* ==================== THEME: LIQUID GLASS (Premium / Trial / Admin Default) ==================== */
+/* ==================== THEME: LIQUID GLASS (MADE Evolve Sans + White Floating Navigation) ==================== */
+body.theme-liquid {
+  font-family: 'MADE Evolve Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  color: #ffffff;
+}
+
+body.theme-liquid main {
+  padding-bottom: 120px !important;
+}
+
+/* Replace top-left sidebar hamburger with floating bottom Navigation dock */
+body.theme-liquid #openDrawerBtn {
+  display: none !important;
+}
+
+body.theme-liquid .floating-nav {
+  display: flex !important;
+}
+
+body.theme-liquid header {
+  background: rgba(12, 12, 16, 0.42);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(32px) saturate(190%);
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+}
+
 body.theme-liquid .glass,
 body.theme-liquid .liquid-glass {
-  position: relative;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.035) 38%,
-    rgba(255, 255, 255, 0.09) 75%,
-    rgba(255, 255, 255, 0.04) 100%
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.06) 34%,
+    rgba(255, 255, 255, 0.03) 62%,
+    rgba(255, 255, 255, 0.15) 100%
   );
-  backdrop-filter: blur(34px) saturate(165%);
-  -webkit-backdrop-filter: blur(34px) saturate(165%);
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(38px) saturate(200%) contrast(1.06);
+  -webkit-backdrop-filter: blur(38px) saturate(200%) contrast(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.36);
   box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.78),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
-    inset 1px 0 0 rgba(255, 255, 255, 0.14);
+    0 28px 64px rgba(0, 0, 0, 0.78),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.18),
+    inset 1.5px 0 0 rgba(255, 255, 255, 0.28);
 }
 
 body.theme-liquid .glass-soft,
 body.theme-liquid .liquid-pill {
   background: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.105) 0%,
-    rgba(255, 255, 255, 0.025) 100%
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.11) 100%
   );
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+body.theme-liquid .glass-input {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(0, 0, 0, 0.46) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+
+body.theme-liquid .text-white\/45,
+body.theme-liquid .text-white\/50,
+body.theme-liquid .text-white\/55,
+body.theme-liquid .text-white\/60,
+body.theme-liquid .text-white\/65,
+body.theme-liquid .text-white\/70,
+body.theme-liquid .text-white\/80 {
+  color: rgba(255, 255, 255, 0.90) !important;
+}
+
+/* Smooth loading spinner for Sasuke intro video */
+.intro-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #ffffff;
+  animation: introSpin 0.8s linear infinite;
+}
+
+@keyframes introSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ==================== ENHANCED CLICKABLE FLOATING NAVIGATION ==================== */
+#floatingNav,
+#floatingNav button,
+#floatingNav .fnav-item,
+#floatingNav .fnav-center-btn {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  position: relative;
+  z-index: 62;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#floatingNav {
+  position: fixed !important;
+}
+#floatingNav svg,
+#floatingNav span,
+#floatingNav i {
+  pointer-events: none !important;
+}
+
+/* ==================== PURE WHITE LIQUID GLASS POLISH ==================== */
+body.theme-liquid {
+  color: #ffffff !important;
+  font-family: 'MADE Evolve Sans', sans-serif !important;
+  background: radial-gradient(circle at 50% -10%, rgba(255,255,255,0.14), rgba(5,5,6,0) 52%), #050506 !important;
+}
+
+body.theme-liquid h1,
+body.theme-liquid h2,
+body.theme-liquid h3,
+body.theme-liquid p,
+body.theme-liquid span,
+body.theme-liquid label,
+body.theme-liquid button,
+body.theme-liquid input,
+body.theme-liquid a,
+body.theme-liquid svg {
+  color: #ffffff;
+}
+
+body.theme-liquid .btn-white,
+body.theme-liquid .btn-white span,
+body.theme-liquid .btn-white svg,
+body.theme-liquid .fnav-center-btn,
+body.theme-liquid .fnav-center-btn svg,
+body.theme-liquid .ui-theme-btn.bg-white,
+body.theme-liquid .auth-tab.active {
+  color: #09090b !important;
+}
+
+body.theme-liquid .text-white\/40,
+body.theme-liquid .text-white\/45,
+body.theme-liquid .text-white\/50,
+body.theme-liquid .text-white\/55,
+body.theme-liquid .text-white\/60,
+body.theme-liquid .text-white\/65,
+body.theme-liquid .text-white\/70,
+body.theme-liquid .text-white\/75,
+body.theme-liquid .text-white\/80 {
+  color: rgba(255, 255, 255, 0.90) !important;
+}
+
+body.theme-liquid .glass,
+body.theme-liquid .liquid-glass {
+  background: linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.08) 48%, rgba(255,255,255,0.15) 100%) !important;
+  backdrop-filter: blur(34px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(210%) !important;
+  border: 1px solid rgba(255,255,255,0.38) !important;
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.62),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+body.theme-liquid .glass-soft {
+  background: linear-gradient(145deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 100%) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  border: 1px solid rgba(255,255,255,0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.44) !important;
+}
+
+body.theme-liquid input::placeholder {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+/* ==================== AUTH, AVATAR & PROFILE MODALS (LIQUID GLASS) ==================== */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(5, 5, 7, 0.78);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  overflow-y: auto;
+}
+.auth-overlay.hidden {
+  display: none !important;
+}
+.auth-card {
+  background: linear-gradient(155deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 52%, rgba(255,255,255,0.15) 100%);
+  backdrop-filter: blur(36px) saturate(210%);
+  -webkit-backdrop-filter: blur(36px) saturate(210%);
+  border: 1px solid rgba(255,255,255,0.42);
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.75),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.70),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+  font-family: 'MADE Evolve Sans', sans-serif;
+}
+.auth-input {
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #ffffff;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.auth-input:focus {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+.auth-input::placeholder {
+  color: rgba(255, 255, 255, 0.58);
+}
+.auth-tab {
+  color: rgba(255, 255, 255, 0.78);
+  background: transparent;
+}
+.auth-tab.active {
+  background: #ffffff;
+  color: #09090b !important;
+  box-shadow: 0 6px 16px rgba(255, 255, 255, 0.25);
+}
+.avatar-option {
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  padding: 2px;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  overflow: hidden;
+}
+.avatar-option:hover {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.75);
+}
+.avatar-option.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.28), 0 0 22px rgba(255, 255, 255, 0.45);
+  transform: scale(1.08);
+}
+.avatar-option img {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==================== LIQUID GLASS ANIMATED LETTER (SURAT) ==================== */
+.letter-stage {
+  width: 100%;
+  max-width: 420px;
+  padding-top: 90px;
+  display: flex;
+  justify-content: center;
+  perspective: 1100px;
+}
+
+.letter-envelope {
+  position: relative;
+  width: 100%;
+  height: 230px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.07) 55%, rgba(255,255,255,0.14) 100%);
+  border: 1px solid rgba(255,255,255,0.40);
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  box-shadow:
+    0 26px 64px rgba(0,0,0,0.72),
+    inset 0 1.5px 0 rgba(255,255,255,0.68),
+    inset 0 -1px 0 rgba(255,255,255,0.20);
+  overflow: visible;
+  cursor: pointer;
+}
+
+.letter-paper {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  padding: 22px 22px 20px;
+  border-radius: 20px;
+  background: linear-gradient(165deg, rgba(32,34,42,0.96) 0%, rgba(15,16,22,0.96) 100%);
+  border: 1px solid rgba(255,255,255,0.48);
+  box-shadow:
+    0 24px 52px rgba(0,0,0,0.78),
+    inset 0 1.5px 0 rgba(255,255,255,0.72),
+    inset 0 -1px 0 rgba(255,255,255,0.18);
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(20px) scale(0.95);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  pointer-events: none;
+  font-family: 'MADE Evolve Sans', sans-serif;
+}
+
+.letter-envelope.open .letter-paper {
+  opacity: 1;
+  transform: translateY(-48px) scale(1);
+  pointer-events: auto;
+  z-index: 10;
+}
+
+.letter-envelope.open .letter-pocket {
+  opacity: 0.25;
+  transition: opacity 0.4s ease;
+}
+
+#skipIntroBtn,
+#letterActionBtn,
+#openLetterBtn {
+  position: relative;
+  z-index: 30 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation;
+}
+
+.letter-flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 58%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.12) 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  transform-origin: top center;
+  transform: rotateX(0deg);
+  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 4;
+  border-top: 1px solid rgba(255,255,255,0.60);
+}
+
+.letter-envelope.open .letter-flap {
+  transform: rotateX(170deg);
+  z-index: 1;
+}
+
+.letter-pocket {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  background: linear-gradient(0deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 65%, transparent 100%);
+  clip-path: polygon(0 30%, 50% 62%, 100% 30%, 100% 100%, 0 100%);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.letter-seal {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 10px 28px rgba(255,255,255,0.34), 0 12px 28px rgba(0,0,0,0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+  transition: transform 0.35s ease, opacity 0.25s ease;
+}
+
+.letter-envelope.open .letter-seal {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+  pointer-events: none;
+}
+
+/* GUARANTEED INTRO CLICK */
+#introOverlay {
+  z-index: 95 !important;
+  pointer-events: auto !important;
+}
+#introOverlay.hidden {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* ==================== FIX WHITE-ON-WHITE BADGES & ICONS ==================== */
+body.theme-liquid #roleIconWrap.bg-white,
+body.theme-liquid #roleIconWrap.bg-white svg,
+body.theme-liquid #roleIconWrap.bg-white i,
+body.theme-liquid #roleAccessBadge.bg-white,
+body.theme-liquid .bg-white.text-black,
+body.theme-liquid .bg-white.text-black span,
+body.theme-liquid .bg-white.text-black svg,
+body.theme-liquid .bg-white.text-black i,
+body.theme-liquid .ui-theme-btn.bg-white,
+body.theme-liquid .btn-white,
+body.theme-liquid .btn-white span,
+body.theme-liquid .btn-white svg,
+body.theme-liquid .fnav-center-btn,
+body.theme-liquid .fnav-center-btn svg {
+  color: #09090b !important;
+  stroke: #09090b !important;
+}
+body.theme-liquid .fnav-item.active,
+body.theme-liquid .fnav-item.active span,
+body.theme-liquid .fnav-item.active svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+body.theme-liquid main {
+  padding-bottom: 140px !important;
 }
