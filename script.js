@@ -2282,8 +2282,30 @@ function setupAuthAndProfileUI() {
   const currUser = loadAuthUser();
   if (!currUser) {
     openAuthOverlay('login');
-  } else if (!currUser.avatar_url) {
-    openAvatarModal();
+  } else {
+    syncRoleFromUser(currUser);
+    if (currUser.id && !String(currUser.id).startsWith('local-')) {
+      supabaseRpcUser('user_get_by_id', { p_user_id: currUser.id }).then(res => {
+        if (res && res.ok && res.user) {
+          const prevRole = currUser.role;
+          saveAuthUser(res.user);
+          syncRoleFromUser(res.user);
+          updateHeaderUserUI();
+          if (res.user.role && res.user.role !== prevRole) {
+            showToast(`Role diperbarui admin: ${loadUserRole().roleName}`);
+          }
+        } else if (res && res.error === 'Akun dinonaktifkan') {
+          saveAuthUser(null);
+          saveUserRole(getDefaultRole());
+          updateLimitUI();
+          updateHeaderUserUI();
+          openAuthOverlay('login');
+        }
+      }).catch(() => {});
+    }
+    if (!currUser.avatar_url) {
+      openAvatarModal();
+    }
   }
 }
 
