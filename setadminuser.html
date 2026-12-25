@@ -134,7 +134,7 @@
             <option value="all">Semua Role</option>
             <option value="gratis">Gratis</option>
             <option value="premium">Premium</option>
-            <option value="premium_trial">Premium Trial</option>
+            <option value="premium_trial">Fortunzy</option>
             <option value="admin">Admin</option>
           </select>
           <button id="refreshUsersBtn" type="button" class="btn-white h-10 px-4 rounded-xl text-xs flex items-center gap-1.5 shrink-0">
@@ -274,7 +274,7 @@
               <select data-role-user="${esc(u.id)}" class="lg-input h-9 px-2.5 rounded-xl text-xs font-medium">
                 <option value="gratis" ${u.role === 'gratis' ? 'selected' : ''}>Gratis</option>
                 <option value="premium" ${u.role === 'premium' ? 'selected' : ''}>Premium</option>
-                <option value="premium_trial" ${u.role === 'premium_trial' ? 'selected' : ''}>Premium Trial</option>
+                <option value="premium_trial" ${u.role === 'premium_trial' ? 'selected' : ''}>Fortunzy</option>
                 <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
               </select>
               <button data-toggle-user="${esc(u.id)}" data-next-active="${active ? 'false' : 'true'}" type="button" class="lg-soft h-9 px-3 rounded-xl text-xs font-medium text-white hover:bg-white/20 transition">
