@@ -24,7 +24,7 @@
   </script>
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="relative">
+<body class="relative theme-glass">
   <!-- Background -->
   <div class="ambient-bg"></div>
   <div class="grid-overlay"></div>
@@ -122,24 +122,64 @@
         </p>
       </div>
 
-      <!-- Daily Limit Indicator (3/hari, reset jam 04:00 WIB) -->
-      <div class="glass-soft rounded-2xl px-4 py-3 max-w-3xl mx-auto mb-4 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-white shrink-0">
-            <i data-lucide="gauge" class="w-4 h-4"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-medium text-white/90">Limit Harian</span>
-              <span id="limitRemainingText" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white tabular-nums">3 / 3</span>
+      <!-- Role Status, Limit & Redeem Code (Liquid Glass) -->
+      <div class="liquid-glass rounded-3xl p-4 sm:p-5 max-w-3xl mx-auto mb-5 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div id="roleIconWrap" class="w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0">
+              <i data-lucide="user" class="w-4 h-4"></i>
             </div>
-            <div id="limitResetText" class="text-[11px] text-white/45 mt-0.5 truncate">Reset setiap jam 04:00 WIB • Gagal tidak mengurangi limit</div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="roleBadgeName" class="text-sm font-semibold text-white">Gratis</span>
+                <span id="roleAccessBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-white/85">Limit 3 / 3</span>
+              </div>
+              <div id="roleSubText" class="text-[11px] text-white/50 mt-0.5 truncate">Reset setiap jam 04:00 WIB • Error tidak mengurangi limit</div>
+            </div>
+          </div>
+          <div id="limitBars" class="flex items-center gap-1.5 shrink-0" aria-label="Sisa limit harian">
+            <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+            <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+            <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
           </div>
         </div>
-        <div id="limitBars" class="flex items-center gap-1.5 shrink-0" aria-label="Sisa limit harian">
-          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
-          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
-          <span class="w-5 h-1.5 rounded-full bg-white transition-all"></span>
+
+        <!-- Theme Switcher (Premium, Premium Trial & Admin only) -->
+        <div id="themeToggleWrap" class="hidden pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[11px] font-medium text-white/65 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+            Tampilan UI
+          </span>
+          <div class="flex items-center gap-1 p-1 rounded-full bg-black/45 border border-white/15">
+            <button type="button" data-ui-theme="liquid" class="ui-theme-btn px-3 py-1 rounded-full text-[11px] font-medium transition">Liquid Glass</button>
+            <button type="button" data-ui-theme="glass" class="ui-theme-btn px-3 py-1 rounded-full text-[11px] font-medium transition">Glassmorphism</button>
+          </div>
+        </div>
+
+        <!-- Redeem Code Input Bar -->
+        <div class="pt-3 border-t border-white/10">
+          <button id="toggleRedeemBtn" type="button" class="w-full flex items-center justify-between text-xs text-white/75 hover:text-white transition">
+            <span class="flex items-center gap-2 font-medium">
+              <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
+              Punya Kode Redeem? (zam-...)
+            </span>
+            <i id="redeemChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+          </button>
+          <form id="redeemForm" class="hidden mt-3 flex flex-col sm:flex-row gap-2">
+            <input
+              id="redeemInput"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Masukkan kode, contoh: zam-ABCD12"
+              class="glass-input flex-1 h-11 px-4 rounded-xl text-xs font-mono text-white placeholder:text-white/30"
+            />
+            <button id="redeemSubmitBtn" type="submit" class="btn-white h-11 px-5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span id="redeemBtnText">Redeem</span>
+            </button>
+          </form>
+          <div id="redeemFeedback" class="hidden mt-2 text-[11px] px-3 py-2 rounded-xl border"></div>
         </div>
       </div>
 
@@ -329,5 +369,35 @@
   </div>
 
   <script src="script.js"></script>
+
+  <!-- Sasuke Intro Video Overlay (Liquid Glass) -->
+  <div id="introOverlay" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-label="Intro Aktivasi Role">
+    <!-- Top Controls Bar: Auto Skip + Skip -->
+    <div class="w-full max-w-[560px] flex items-center justify-between gap-2 mb-3">
+      <button id="autoSkipToggleBtn" type="button" class="liquid-pill px-3.5 py-2 rounded-full text-xs font-medium text-white/80 hover:text-white transition flex items-center gap-2">
+        <span id="autoSkipDot" class="w-2 h-2 rounded-full bg-white/30 transition"></span>
+        <span>Auto Skip: <span id="autoSkipLabel">OFF</span></span>
+      </button>
+      <button id="skipIntroBtn" type="button" class="btn-white px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5">
+        <span>Skip</span>
+        <i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- Video Container -->
+    <div class="intro-frame">
+      <video id="introVideo" src="./intro-sasuke.mp4" playsinline preload="metadata" class="w-full h-auto block bg-black"></video>
+      <div class="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex items-center justify-between gap-2">
+        <div>
+          <div id="introRoleTitle" class="text-sm font-semibold text-white">Role Diaktifkan!</div>
+          <div id="introRoleSub" class="text-[11px] text-white/65">Selamat menikmati akses baru</div>
+        </div>
+        <button id="unmuteIntroBtn" type="button" class="hidden liquid-pill px-3 py-1.5 rounded-full text-[11px] font-medium text-white flex items-center gap-1.5">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+          Suara
+        </button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
