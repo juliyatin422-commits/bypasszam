@@ -16,7 +16,6 @@ function supabaseHeaders(key, extra = {}) {
 const DAILY_LIMIT_MAX = 3;
 const DAILY_LIMIT_KEY = 'bypasszamz_daily_limit_v1';
 const USER_ROLE_KEY = 'bypasszamz_user_role_v1';
-const AUTO_SKIP_KEY = 'bypasszamz_auto_skip_v1';
 
 const UI_THEME_KEY = 'bypasszamz_ui_theme_v1';
 
@@ -46,6 +45,10 @@ function applyUiTheme(roleObj) {
   if (wrap) {
     wrap.classList.toggle('hidden', !allowed);
   }
+  const hBadge = document.getElementById('headerThemeBadge');
+  if (hBadge) {
+    hBadge.textContent = theme === 'liquid' ? 'Liquid Glass' : 'Glass Dark';
+  }
 
   document.querySelectorAll('.ui-theme-btn').forEach(btn => {
     const active = btn.dataset.uiTheme === theme;
@@ -57,24 +60,88 @@ function applyUiTheme(roleObj) {
   });
 }
 
+let themeSwitcherBound = false;
 function setupThemeSwitcher() {
-  document.querySelectorAll('.ui-theme-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!canUseLiquidGlass()) return;
+  if (!themeSwitcherBound) {
+    themeSwitcherBound = true;
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.ui-theme-btn');
+      if (!btn) return;
+      if (!canUseLiquidGlass()) {
+        showToast('Liquid Glass khusus Premium, Trial & Admin');
+        return;
+      }
       const target = btn.dataset.uiTheme === 'glass' ? 'glass' : 'liquid';
       try {
         localStorage.setItem(UI_THEME_KEY, target);
-      } catch (e) {}
+      } catch (err) {}
       applyUiTheme();
+      if (target === 'liquid') closeDrawer();
       showToast(target === 'liquid' ? 'Tema: Liquid Glass' : 'Tema: Glassmorphism');
     });
-  });
+
+    // Floating bottom Navigation (delegated, uses window.appSetView so it ALWAYS fires)
+    document.addEventListener('click', (e) => {
+      const navItem = e.target.closest('[data-fnav]');
+      if (navItem) {
+        e.preventDefault();
+        e.stopPropagation();
+        const targetView = navItem.dataset.fnav;
+        if (typeof window.appSetView === 'function') {
+          window.appSetView(targetView);
+        } else {
+          const vb = document.getElementById('viewBypass');
+          const va = document.getElementById('viewAllowed');
+          if (targetView === 'bypass') {
+            vb?.classList.remove('hidden');
+            va?.classList.add('hidden');
+          } else {
+            vb?.classList.add('hidden');
+            va?.classList.remove('hidden');
+          }
+        }
+        document.querySelectorAll('.fnav-item').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.fnav === targetView);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const cBtn = e.target.closest('#centerActionBtn');
+      if (cBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const st = window.appState || {};
+        if (typeof window.appSetView === 'function' && st.view !== 'bypass') {
+          window.appSetView('bypass');
+        }
+        document.querySelectorAll('.fnav-item').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.fnav === 'bypass');
+        });
+        if (st.detectedTool && st.normalizedUrl && !st.loading && window.appBypassForm) {
+          window.appBypassForm.requestSubmit();
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setTimeout(() => {
+            const inp = window.appUrlInput || document.getElementById('urlInput');
+            if (inp) inp.focus();
+          }, 180);
+        }
+      }
+    });
+  }
   applyUiTheme();
+  updateFloatingNavState();
+}
+
+function updateFloatingNavState() {
+  document.querySelectorAll('.fnav-item').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.fnav === ((window.appState && window.appState.view) || 'bypass'));
+  });
 }
 
 
+
 let roleUiTimer = null;
-let autoSkipTimer = null;
 
 function getJakartaNowParts() {
   const now = new Date();
@@ -135,7 +202,6 @@ function loadUserRole() {
     if (!raw) return getDefaultRole();
     const r = JSON.parse(raw);
     if (!r || !r.role) return getDefaultRole();
-    // Auto-revert to Gratis if timed / trial role expired
     if (!r.isPermanent && r.expiresAt) {
       const expMs = new Date(r.expiresAt).getTime();
       if (!Number.isFinite(expMs) || Date.now() >= expMs) {
@@ -177,9 +243,7 @@ function saveDailyLimit(data) {
 
 function getRemainingLimit() {
   const r = loadUserRole();
-  if (r.isUnlimited) {
-    return Infinity;
-  }
+  if (r.isUnlimited) return Infinity;
   const maxLim = Number.isFinite(r.dailyLimit) && r.dailyLimit > 0 ? r.dailyLimit : DAILY_LIMIT_MAX;
   const info = loadDailyLimit();
   return Math.max(0, maxLim - info.used);
@@ -274,91 +338,50 @@ function updateLimitUI() {
 }
 
 /* ==================== AUTO-SKIP & SASUKE INTRO VIDEO ==================== */
-function isAutoSkipEnabled() {
-  try {
-    return localStorage.getItem(AUTO_SKIP_KEY) === 'true';
-  } catch (e) {
-    return false;
-  }
-}
-
-function setAutoSkipEnabled(val) {
-  try {
-    localStorage.setItem(AUTO_SKIP_KEY, val ? 'true' : 'false');
-  } catch (e) {}
-  updateAutoSkipUI();
-  setupThemeSwitcher();
-}
-
-function updateAutoSkipUI() {
-  const dot = document.getElementById('autoSkipDot');
-  const label = document.getElementById('autoSkipLabel');
-  const on = isAutoSkipEnabled();
-  if (label) label.textContent = on ? 'ON' : 'OFF';
-  if (dot) {
-    dot.className = on
-      ? 'w-2 h-2 rounded-full bg-white shadow-[0_0_8px_#fff] transition'
-      : 'w-2 h-2 rounded-full bg-white/30 transition';
-  }
-}
+let letterOpenTimer = null;
 
 function closeIntroVideo() {
+  if (letterOpenTimer) {
+    clearTimeout(letterOpenTimer);
+    letterOpenTimer = null;
+  }
   const overlay = document.getElementById('introOverlay');
-  const video = document.getElementById('introVideo');
-  if (autoSkipTimer) {
-    clearTimeout(autoSkipTimer);
-    autoSkipTimer = null;
-  }
-  if (video) {
-    try {
-      video.pause();
-      video.currentTime = 0;
-    } catch (e) {}
-  }
+  const env = document.getElementById('letterEnvelope');
+  if (env) env.classList.remove('open');
   if (overlay) overlay.classList.add('hidden');
-  updateLimitUI();
+}
+
+function openLetterNow() {
+  const env = document.getElementById('letterEnvelope');
+  const actText = document.getElementById('letterActionText');
+  if (env) env.classList.add('open');
+  if (actText) actText.textContent = 'Lanjut';
 }
 
 function playIntroVideo(roleName, subLabel) {
-  updateAutoSkipUI();
-  if (isAutoSkipEnabled()) {
-    updateLimitUI();
-    showToast(`Role berubah: ${roleName} (auto skip)`);
+  const overlay = document.getElementById('introOverlay');
+  const env = document.getElementById('letterEnvelope');
+  const titleEl = document.getElementById('introRoleTitle');
+  const subEl = document.getElementById('introRoleSub');
+  const actText = document.getElementById('letterActionText');
+
+  if (!overlay || !env) {
+    showToast(`Role diaktifkan: ${roleName}`);
     return;
   }
 
-  const overlay = document.getElementById('introOverlay');
-  const video = document.getElementById('introVideo');
-  const titleEl = document.getElementById('introRoleTitle');
-  const subEl = document.getElementById('introRoleSub');
-  const unmuteBtn = document.getElementById('unmuteIntroBtn');
+  if (titleEl) titleEl.textContent = `${roleName} Diaktifkan!`;
+  if (subEl) subEl.textContent = subLabel || 'Selamat! Akses baru kamu telah aktif dan siap digunakan dengan tampilan Liquid Glass.';
+  if (actText) actText.textContent = 'Buka Surat';
 
-  if (!overlay || !video) return;
-
-  if (titleEl) titleEl.textContent = `Role Aktif: ${roleName}`;
-  if (subEl) subEl.textContent = subLabel || 'Selamat menikmati akses baru';
-  if (unmuteBtn) unmuteBtn.classList.add('hidden');
-
+  env.classList.remove('open');
   overlay.classList.remove('hidden');
-  video.currentTime = 0;
-  video.muted = false;
-  video.play().catch(() => {
-    video.muted = true;
-    if (unmuteBtn) unmuteBtn.classList.remove('hidden');
-    video.play().catch(() => {
-      // Fallback auto close if video fails to load
-      autoSkipTimer = setTimeout(closeIntroVideo, 2000);
-    });
-  });
 
-  video.onended = () => {
-    closeIntroVideo();
-    showToast(`Selamat datang, ${roleName}!`);
-  };
-  video.onerror = () => {
-    closeIntroVideo();
-    showToast(`Role berubah: ${roleName}`);
-  };
+  if (letterOpenTimer) clearTimeout(letterOpenTimer);
+  letterOpenTimer = setTimeout(() => {
+    openLetterNow();
+  }, 420);
+
   refreshIcons();
 }
 
@@ -372,7 +395,6 @@ function setupRedeemAndIntroListeners() {
   const redeemFeedback = document.getElementById('redeemFeedback');
 
   const skipIntroBtn = document.getElementById('skipIntroBtn');
-  const autoSkipToggleBtn = document.getElementById('autoSkipToggleBtn');
   const unmuteIntroBtn = document.getElementById('unmuteIntroBtn');
   const introVideo = document.getElementById('introVideo');
 
@@ -389,7 +411,14 @@ function setupRedeemAndIntroListeners() {
     toggleRedeemBtn.addEventListener('click', () => {
       const hidden = redeemForm.classList.toggle('hidden');
       if (redeemChevron) redeemChevron.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
-      if (!hidden && redeemInput) redeemInput.focus();
+      if (!hidden && redeemInput) {
+        redeemInput.focus();
+        const v = document.getElementById('introVideo');
+        if (v && v.preload !== 'auto') {
+          v.preload = 'auto';
+          try { v.load(); } catch (e) {}
+        }
+      }
     });
   }
 
@@ -450,6 +479,17 @@ function setupRedeemAndIntroListeners() {
 
         saveUserRole(newRole);
         updateLimitUI();
+        if (typeof loadAuthUser === 'function') {
+          const au = loadAuthUser();
+          if (au) {
+            au.role = newRole.role;
+            saveAuthUser(au);
+            if (typeof updateHeaderUserUI === 'function') updateHeaderUserUI();
+            if (au.id && !String(au.id).startsWith('local-') && typeof supabaseRpcUser === 'function') {
+              supabaseRpcUser('user_sync_role', { p_user_id: au.id, p_role: newRole.role }).catch(() => {});
+            }
+          }
+        }
         if (redeemInput) redeemInput.value = '';
         const sisaLabel = newRole.isPermanent ? 'Sisa: Permanen' : `Sisa: ${formatCountdown(new Date(expiresAt).getTime() - Date.now())}`;
         showRedeemMsg(`Berhasil! Role aktif: ${newRole.roleName} (${sisaLabel}).`, true);
@@ -477,12 +517,19 @@ function setupRedeemAndIntroListeners() {
     });
   }
 
-  if (autoSkipToggleBtn) {
-    autoSkipToggleBtn.addEventListener('click', () => {
-      const next = !isAutoSkipEnabled();
-      setAutoSkipEnabled(next);
-      showToast(next ? 'Auto Skip diaktifkan' : 'Auto Skip dimatikan');
-      if (next && !document.getElementById('introOverlay')?.classList.contains('hidden')) {
+  const letterEnv = document.getElementById('letterEnvelope');
+  const letterActionBtn = document.getElementById('letterActionBtn');
+  if (letterEnv) {
+    letterEnv.addEventListener('click', () => {
+      if (!letterEnv.classList.contains('open')) openLetterNow();
+    });
+  }
+  if (letterActionBtn) {
+    letterActionBtn.addEventListener('click', () => {
+      const env = document.getElementById('letterEnvelope');
+      if (env && !env.classList.contains('open')) {
+        openLetterNow();
+      } else {
         closeIntroVideo();
       }
     });
@@ -496,7 +543,6 @@ function setupRedeemAndIntroListeners() {
     });
   }
 
-  updateAutoSkipUI();
 }
 /* ==================== END ROLE SYSTEM ==================== */
 
@@ -1200,6 +1246,11 @@ function getFromStaticDb(inputUrl) {
       drawerBackdrop.classList.remove('open');
     }
 
+    window.appSetView = setView;
+    window.appState = state;
+    window.appBypassForm = bypassForm;
+    window.appUrlInput = urlInput;
+
     function setView(viewName) {
       state.view = viewName;
       if (viewName === 'bypass') {
@@ -1221,6 +1272,7 @@ function getFromStaticDb(inputUrl) {
           btn.classList.add('bg-transparent', 'border-transparent', 'text-white/65', 'hover:bg-white/5');
         }
       });
+      if (typeof updateFloatingNavState === 'function') updateFloatingNavState();
       closeDrawer();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1810,3 +1862,510 @@ function getFromStaticDb(inputUrl) {
       renderAllowedGrid();
       refreshIcons();
     })();
+
+
+/* ==================== AUTH, PROFIL, AVATAR BUNDAR & GREETING ==================== */
+const AUTH_SESSION_KEY = 'bypasszamz_auth_user_v1';
+const LOCAL_USERS_KEY = 'bypasszamz_local_users_v1';
+
+const AVATAR_PRESETS = [{"id": "preset-1", "label": "Megumi Dark", "url": "./avatars/avatar-1.jpg"}, {"id": "preset-2", "label": "Chibi Black", "url": "./avatars/avatar-2.jpg"}, {"id": "preset-3", "label": "Retro Anime", "url": "./avatars/avatar-3.jpg"}, {"id": "preset-4", "label": "Crystal Badge", "url": "./avatars/avatar-4.jpg"}, {"id": "preset-5", "label": "Crimson Star", "url": "./avatars/avatar-5.jpg"}, {"id": "preset-6", "label": "Sunny Meme", "url": "./avatars/avatar-6.jpg"}, {"id": "preset-7", "label": "Volte'X Red", "url": "./avatars/avatar-7.jpg"}, {"id": "preset-8", "label": "Wave Z Gold", "url": "./avatars/avatar-8.jpg"}, {"id": "preset-9", "label": "Silver Evening", "url": "./avatars/avatar-9.jpg"}, {"id": "preset-10", "label": "Crimson Manga", "url": "./avatars/avatar-10.jpg"}];
+
+let selectedAvatarDraft = { id: '', url: '' };
+
+function loadAuthUser() {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const u = JSON.parse(raw);
+    return u && u.username ? u : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveAuthUser(user) {
+  try {
+    if (user) {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+    }
+  } catch (e) {}
+}
+
+function loadLocalUsers() {
+  try {
+    const raw = localStorage.getItem(LOCAL_USERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalUsers(list) {
+  try {
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(list));
+  } catch (e) {}
+}
+
+async function supabaseRpcUser(fnName, body) {
+  const cfg = await getPublicSupabaseConfig();
+  const base = cleanSupabaseUrl(cfg.url);
+  if (!base || !cfg.key) throw new Error('NO_SB');
+  const res = await fetch(`${base}/rest/v1/rpc/${fnName}`, {
+    method: 'POST',
+    headers: supabaseHeaders(cfg.key, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body)
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+  if (!res.ok) {
+    const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function setAvatarPreview(url, name) {
+  const img = document.getElementById('avatarPreviewImg');
+  const fb = document.getElementById('avatarPreviewFallback');
+  if (url) {
+    if (img) { img.src = url; img.classList.remove('hidden'); }
+    if (fb) fb.classList.add('hidden');
+  } else {
+    if (img) img.classList.add('hidden');
+    if (fb) {
+      fb.textContent = String(name || 'U').slice(0, 2).toUpperCase();
+      fb.classList.remove('hidden');
+    }
+  }
+}
+
+function updateHeaderUserUI() {
+  const user = loadAuthUser();
+  const roleObj = loadUserRole();
+  const brandWrap = document.getElementById('headerBrandWrap');
+  const profBtn = document.getElementById('headerProfileBtn');
+  const unameEl = document.getElementById('headerUsername');
+  const avImg = document.getElementById('headerAvatarImg');
+  const avFb = document.getElementById('headerAvatarFallback');
+  const authBtnText = document.getElementById('headerAuthBtnText');
+
+  if (user) {
+    if (brandWrap) brandWrap.classList.add('hidden');
+    if (profBtn) { profBtn.classList.remove('hidden'); profBtn.classList.add('flex'); }
+    if (unameEl) unameEl.textContent = user.username || user.display_name || 'user';
+    if (user.avatar_url) {
+      if (avImg) { avImg.src = user.avatar_url; avImg.classList.remove('hidden'); }
+      if (avFb) avFb.classList.add('hidden');
+    } else {
+      if (avImg) avImg.classList.add('hidden');
+      if (avFb) {
+        avFb.textContent = String(user.display_name || user.username || 'U').slice(0, 2).toUpperCase();
+        avFb.classList.remove('hidden');
+      }
+    }
+    if (authBtnText) authBtnText.textContent = roleObj.roleName || 'Profil';
+  } else {
+    if (brandWrap) brandWrap.classList.remove('hidden');
+    if (profBtn) { profBtn.classList.add('hidden'); profBtn.classList.remove('flex'); }
+    if (authBtnText) authBtnText.textContent = 'Masuk';
+  }
+}
+
+function renderAvatarGrid() {
+  const grid = document.getElementById('avatarGrid');
+  if (!grid) return;
+  grid.innerHTML = AVATAR_PRESETS.map(p => `
+    <button type="button" data-avatar-id="${p.id}" data-avatar-url="${p.url}" title="${p.label}" class="avatar-option ${selectedAvatarDraft.id === p.id ? 'selected' : ''}">
+      <img src="${p.url}" alt="${p.label}" loading="lazy" />
+    </button>
+  `).join('');
+}
+
+function openAvatarModal() {
+  const user = loadAuthUser();
+  if (!user) return;
+  selectedAvatarDraft = {
+    id: user.avatar_id || AVATAR_PRESETS[0].id,
+    url: user.avatar_url || AVATAR_PRESETS[0].url
+  };
+  renderAvatarGrid();
+  setAvatarPreview(selectedAvatarDraft.url, user.display_name || user.username);
+  const m = document.getElementById('avatarModal');
+  if (m) m.classList.remove('hidden');
+  refreshIcons();
+}
+
+function closeAvatarModal() {
+  const m = document.getElementById('avatarModal');
+  if (m) m.classList.add('hidden');
+}
+
+function openProfileMenuModal() {
+  const user = loadAuthUser();
+  if (!user) {
+    openAuthOverlay('login');
+    return;
+  }
+  const roleObj = loadUserRole();
+  const img = document.getElementById('pmAvatarImg');
+  const fb = document.getElementById('pmAvatarFallback');
+  if (user.avatar_url) {
+    if (img) { img.src = user.avatar_url; img.classList.remove('hidden'); }
+    if (fb) fb.classList.add('hidden');
+  } else {
+    if (img) img.classList.add('hidden');
+    if (fb) {
+      fb.textContent = String(user.display_name || user.username || 'U').slice(0, 2).toUpperCase();
+      fb.classList.remove('hidden');
+    }
+  }
+  const dn = document.getElementById('pmDisplayName');
+  const un = document.getElementById('pmUsername');
+  const rb = document.getElementById('pmRoleBadge');
+  if (dn) dn.textContent = user.display_name || user.username;
+  if (un) un.textContent = `@${user.username}`;
+  if (rb) rb.textContent = roleObj.roleName || 'Gratis';
+  const m = document.getElementById('profileMenuModal');
+  if (m) m.classList.remove('hidden');
+  refreshIcons();
+}
+
+function closeProfileMenuModal() {
+  const m = document.getElementById('profileMenuModal');
+  if (m) m.classList.add('hidden');
+}
+
+function openAuthOverlay(tab = 'login') {
+  const ov = document.getElementById('authOverlay');
+  if (!ov) return;
+  ov.classList.remove('hidden');
+  setAuthTab(tab);
+  refreshIcons();
+}
+
+function closeAuthOverlay() {
+  const ov = document.getElementById('authOverlay');
+  if (ov) ov.classList.add('hidden');
+}
+
+function setAuthTab(tab) {
+  const isReg = tab === 'register';
+  const tLog = document.getElementById('authTabLogin');
+  const tReg = document.getElementById('authTabRegister');
+  const fLog = document.getElementById('loginForm');
+  const fReg = document.getElementById('registerForm');
+  const fb = document.getElementById('authFeedback');
+  if (tLog) tLog.classList.toggle('active', !isReg);
+  if (tReg) tReg.classList.toggle('active', isReg);
+  if (fLog) fLog.classList.toggle('hidden', isReg);
+  if (fReg) fReg.classList.toggle('hidden', !isReg);
+  if (fb) fb.classList.add('hidden');
+}
+
+function showAuthFeedback(msg, ok = false) {
+  const fb = document.getElementById('authFeedback');
+  if (!fb) return;
+  fb.classList.remove('hidden');
+  fb.textContent = msg;
+  fb.className = ok
+    ? 'mt-3 text-xs text-white rounded-xl px-3.5 py-2.5 border border-white/50 bg-white/15'
+    : 'mt-3 text-xs text-white rounded-xl px-3.5 py-2.5 border border-red-300/50 bg-red-500/20';
+}
+
+function syncRoleFromUser(user) {
+  if (!user || !user.role) return;
+  const r = String(user.role).toLowerCase();
+  if (r === 'premium' || r === 'premium_trial' || r === 'admin') {
+    const curr = loadUserRole();
+    if (curr.role !== r) {
+      saveUserRole({
+        role: r,
+        roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Premium Trial' : 'Premium',
+        expiresAt: curr.expiresAt || null,
+        isUnlimited: true,
+        dailyLimit: 0,
+        code: curr.code || 'ACCOUNT'
+      });
+      updateRoleUI();
+    }
+  }
+}
+
+function setupAuthAndProfileUI() {
+  const tabLogin = document.getElementById('authTabLogin');
+  const tabReg = document.getElementById('authTabRegister');
+  const loginForm = document.getElementById('loginForm');
+  const regForm = document.getElementById('registerForm');
+  const headerAuthBtn = document.getElementById('headerAuthBtn');
+  const headerProfileBtn = document.getElementById('headerProfileBtn');
+  const avatarGrid = document.getElementById('avatarGrid');
+  const avatarFileInput = document.getElementById('avatarFileInput');
+  const saveAvatarBtn = document.getElementById('saveAvatarBtn');
+  const closeAvatarBtn = document.getElementById('closeAvatarModalBtn');
+  const closePmBtn = document.getElementById('closeProfileMenuBtn');
+  const pmChangeAvatarBtn = document.getElementById('pmChangeAvatarBtn');
+  const pmLogoutBtn = document.getElementById('pmLogoutBtn');
+
+  if (tabLogin) tabLogin.addEventListener('click', () => setAuthTab('login'));
+  if (tabReg) tabReg.addEventListener('click', () => setAuthTab('register'));
+
+
+
+  if (headerAuthBtn) headerAuthBtn.addEventListener('click', openProfileMenuModal);
+  if (headerProfileBtn) headerProfileBtn.addEventListener('click', openProfileMenuModal);
+  if (closeAvatarBtn) closeAvatarBtn.addEventListener('click', closeAvatarModal);
+  if (closePmBtn) closePmBtn.addEventListener('click', closeProfileMenuModal);
+
+  if (pmChangeAvatarBtn) {
+    pmChangeAvatarBtn.addEventListener('click', () => {
+      closeProfileMenuModal();
+      openAvatarModal();
+    });
+  }
+
+  if (pmLogoutBtn) {
+    pmLogoutBtn.addEventListener('click', () => {
+      saveAuthUser(null);
+      closeProfileMenuModal();
+      updateHeaderUserUI();
+      openAuthOverlay('login');
+      showToast('Berhasil keluar akun');
+    });
+  }
+
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ident = document.getElementById('loginIdentifier').value.trim();
+      const pw = document.getElementById('loginPassword').value;
+      const btn = document.getElementById('loginSubmitBtn');
+      btn.disabled = true;
+      showAuthFeedback('Memeriksa akun...', true);
+      try {
+        let user = null;
+        try {
+          const res = await supabaseRpcUser('user_login', { p_username: ident, p_password: pw });
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Login gagal.');
+          user = res.user;
+        } catch (netErr) {
+          const msg = String(netErr.message || '');
+          if (msg.includes('salah') || msg.includes('tidak ditemukan') || msg.includes('dinonaktifkan')) {
+            throw netErr;
+          }
+          const locals = loadLocalUsers();
+          const hit = locals.find(u =>
+            u.username.toLowerCase() === ident.toLowerCase() ||
+            (u.email && u.email.toLowerCase() === ident.toLowerCase())
+          );
+          if (!hit || hit._pw !== pw) {
+            throw new Error('Tidak dapat terhubung ke database user (atau akun tidak ditemukan). Pastikan supabase-users.sql sudah dijalankan.');
+          }
+          user = { ...hit };
+          delete user._pw;
+        }
+        saveAuthUser(user);
+        syncRoleFromUser(user);
+        updateHeaderUserUI();
+        closeAuthOverlay();
+        showToast(`hai👋${user.username}`);
+        if (!user.avatar_url) {
+          openAvatarModal();
+        }
+      } catch (err) {
+        showAuthFeedback(err.message || 'Gagal login.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if (regForm) {
+    regForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('regUsername').value.trim();
+      const displayName = username;
+      const email = '';
+      const pw = document.getElementById('regPassword').value;
+      const btn = document.getElementById('regSubmitBtn');
+      btn.disabled = true;
+      showAuthFeedback('Membuat akun...', true);
+      try {
+        let user = null;
+        try {
+          const res = await supabaseRpcUser('user_register', {
+            p_username: username,
+            p_display_name: displayName,
+            p_email: email,
+            p_password: pw,
+            p_role: loadUserRole().role || 'gratis'
+          });
+          if (!res || !res.ok) throw new Error((res && res.error) || 'Registrasi gagal.');
+          user = res.user;
+        } catch (netErr) {
+          const msg = String(netErr.message || '');
+          if (msg.includes('sudah dipakai') || msg.includes('karakter') || msg.includes('minimal')) {
+            throw netErr;
+          }
+          const locals = loadLocalUsers();
+          if (locals.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+            throw new Error('Username sudah dipakai.');
+          }
+          const created = {
+            id: `local-${Date.now()}`,
+            username,
+            display_name: displayName || username,
+            email,
+            role: loadUserRole().role || 'gratis',
+            avatar_id: '',
+            avatar_url: '',
+            is_active: true,
+            _pw: pw
+          };
+          locals.push(created);
+          saveLocalUsers(locals);
+          user = { ...created };
+          delete user._pw;
+        }
+        saveAuthUser(user);
+        updateHeaderUserUI();
+        closeAuthOverlay();
+        showToast('Akun dibuat! Pilih foto profil bundar.');
+        openAvatarModal();
+      } catch (err) {
+        showAuthFeedback(err.message || 'Gagal daftar akun.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if (avatarGrid) {
+    avatarGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-avatar-id]');
+      if (!btn) return;
+      selectedAvatarDraft = {
+        id: btn.dataset.avatarId,
+        url: btn.dataset.avatarUrl
+      };
+      renderAvatarGrid();
+      const user = loadAuthUser();
+      setAvatarPreview(selectedAvatarDraft.url, user ? (user.display_name || user.username) : 'U');
+    });
+  }
+
+  if (avatarFileInput) {
+    avatarFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 160;
+          canvas.height = 160;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 160, 160);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          selectedAvatarDraft = { id: 'custom', url: dataUrl };
+          renderAvatarGrid();
+          setAvatarPreview(dataUrl, 'U');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  if (saveAvatarBtn) {
+    saveAvatarBtn.addEventListener('click', async () => {
+      const user = loadAuthUser();
+      if (!user) return;
+      user.avatar_id = selectedAvatarDraft.id || AVATAR_PRESETS[0].id;
+      user.avatar_url = selectedAvatarDraft.url || AVATAR_PRESETS[0].url;
+      saveAuthUser(user);
+      if (user.id && !String(user.id).startsWith('local-')) {
+        try {
+          await supabaseRpcUser('user_update_profile', {
+            p_user_id: user.id,
+            p_avatar_id: user.avatar_id,
+            p_avatar_url: user.avatar_url
+          });
+        } catch (e) {}
+      }
+      updateHeaderUserUI();
+      closeAvatarModal();
+      showToast('Foto profil tersimpan!');
+    });
+  }
+
+  updateHeaderUserUI();
+
+  const currUser = loadAuthUser();
+  if (!currUser) {
+    openAuthOverlay('login');
+  } else if (!currUser.avatar_url) {
+    openAvatarModal();
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupAuthAndProfileUI);
+} else {
+  setupAuthAndProfileUI();
+}
+
+
+/* ==================== DELEGATED CLICK HANDLERS FOR SURAT & TOMBOL ==================== */
+document.addEventListener('click', (e) => {
+  const skipBtn = e.target.closest('#skipIntroBtn');
+  if (skipBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeIntroVideo();
+    try {
+      const r = loadUserRole();
+      showToast(`Role aktif: ${r.roleName}`);
+    } catch (err) {}
+    return;
+  }
+
+  const actBtn = e.target.closest('#letterActionBtn');
+  if (actBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const env = document.getElementById('letterEnvelope');
+    if (env && !env.classList.contains('open')) {
+      openLetterNow();
+    } else {
+      closeIntroVideo();
+    }
+    return;
+  }
+
+  const sealBtn = e.target.closest('#openLetterBtn');
+  if (sealBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    openLetterNow();
+    return;
+  }
+
+  const envEl = e.target.closest('#letterEnvelope');
+  if (envEl && !envEl.classList.contains('open')) {
+    e.preventDefault();
+    openLetterNow();
+    return;
+  }
+
+  // Tapping outside the envelope on the dark backdrop also closes the letter
+  if (e.target && e.target.id === 'introOverlay') {
+    closeIntroVideo();
+  }
+});
