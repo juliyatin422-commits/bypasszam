@@ -177,7 +177,7 @@
         if (res.ok) {
           const cfg = await res.json();
           if (cfg.supabaseUrl) sbUrl = cleanUrl(cfg.supabaseUrl);
-          if (cfg.supabaseKey) sbKey = String(cfg.supabaseKey).trim();
+          if (cfg.supabaseAnonKey || cfg.supabaseKey) sbKey = String(cfg.supabaseAnonKey || cfg.supabaseKey).trim();
         }
       } catch (e) {}
     }
