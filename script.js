@@ -1,3 +1,16 @@
+/* Supabase key-safe helpers */
+function cleanSupabaseUrl(u) {
+  return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+}
+
+function supabaseHeaders(key, extra = {}) {
+  const h = { 'apikey': key, ...extra };
+  if (String(key || '').startsWith('eyJ')) {
+    h['Authorization'] = `Bearer ${key}`;
+  }
+  return h;
+}
+
 
 /* ==================== ROLE, REDEEM CODE & LIMIT SYSTEM ==================== */
 const DAILY_LIMIT_MAX = 3;
