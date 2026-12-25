@@ -491,8 +491,8 @@ const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
 const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
 let runtimeApiKey = DEFAULT_API_KEY;
 let runtimeProxyUrl = '';
-let runtimeSupabaseUrl = '';
-let runtimeSupabaseKey = '';
+let runtimeSupabaseUrl = 'https://vwbbhxuyleesjtpezxet.supabase.co';
+let runtimeSupabaseKey = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
 let staticDatabase = {};
 
 const ADMIN_SB_URL_KEY = 'bypasszamz_sb_url';
@@ -501,7 +501,7 @@ const ADMIN_SB_KEY_KEY = 'bypasszamz_sb_anon_key';
 async function loadRuntimeApiKey() {
   // 1) Read config.json first
   try {
-    const res = await fetch('./config.json', { cache: 'no-store' });
+    const res = await fetch('/config.json', { cache: 'no-store' });
     if (res.ok) {
       const cfg = await res.json();
       if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
