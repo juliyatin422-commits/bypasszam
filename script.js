@@ -1,11 +1,70 @@
 
-/* ==================== DAILY LIMIT (3/hari, reset 04:00 WIB) ==================== */
+/* ==================== ROLE, REDEEM CODE & LIMIT SYSTEM ==================== */
 const DAILY_LIMIT_MAX = 3;
 const DAILY_LIMIT_KEY = 'bypasszamz_daily_limit_v1';
+const USER_ROLE_KEY = 'bypasszamz_user_role_v1';
+const AUTO_SKIP_KEY = 'bypasszamz_auto_skip_v1';
+
+const UI_THEME_KEY = 'bypasszamz_ui_theme_v1';
+
+function canUseLiquidGlass(roleObj) {
+  const r = roleObj || loadUserRole();
+  return r.role === 'premium' || r.role === 'premium_trial' || r.role === 'admin';
+}
+
+function getPreferredTheme(roleObj) {
+  if (!canUseLiquidGlass(roleObj)) return 'glass';
+  try {
+    const saved = localStorage.getItem(UI_THEME_KEY);
+    if (saved === 'glass' || saved === 'liquid') return saved;
+  } catch (e) {}
+  return 'liquid'; // Default Liquid Glass for Premium / Trial / Admin
+}
+
+function applyUiTheme(roleObj) {
+  const r = roleObj || loadUserRole();
+  const allowed = canUseLiquidGlass(r);
+  const theme = getPreferredTheme(r);
+
+  document.body.classList.remove('theme-liquid', 'theme-glass');
+  document.body.classList.add(theme === 'liquid' ? 'theme-liquid' : 'theme-glass');
+
+  const wrap = document.getElementById('themeToggleWrap');
+  if (wrap) {
+    wrap.classList.toggle('hidden', !allowed);
+  }
+
+  document.querySelectorAll('.ui-theme-btn').forEach(btn => {
+    const active = btn.dataset.uiTheme === theme;
+    if (active) {
+      btn.className = 'ui-theme-btn px-3 py-1 rounded-full text-[11px] font-semibold transition bg-white text-black';
+    } else {
+      btn.className = 'ui-theme-btn px-3 py-1 rounded-full text-[11px] font-medium transition text-white/60 hover:text-white';
+    }
+  });
+}
+
+function setupThemeSwitcher() {
+  document.querySelectorAll('.ui-theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!canUseLiquidGlass()) return;
+      const target = btn.dataset.uiTheme === 'glass' ? 'glass' : 'liquid';
+      try {
+        localStorage.setItem(UI_THEME_KEY, target);
+      } catch (e) {}
+      applyUiTheme();
+      showToast(target === 'liquid' ? 'Tema: Liquid Glass' : 'Tema: Glassmorphism');
+    });
+  });
+  applyUiTheme();
+}
+
+
+let roleUiTimer = null;
+let autoSkipTimer = null;
 
 function getJakartaNowParts() {
   const now = new Date();
-  // Shift UTC timestamp to WIB (UTC+7)
   const wibMs = now.getTime() + (7 * 60 * 60 * 1000);
   const wib = new Date(wibMs);
   return {
@@ -20,34 +79,67 @@ function getJakartaNowParts() {
 
 function getCurrentCycleKey() {
   const p = getJakartaNowParts();
-  // Reset at 04:00 WIB: before 04:00 belongs to previous calendar date
   const cycleDate = new Date(Date.UTC(p.year, p.month, p.day));
-  if (p.hour < 4) {
-    cycleDate.setUTCDate(cycleDate.getUTCDate() - 1);
-  }
-  const y = cycleDate.getUTCFullYear();
-  const m = String(cycleDate.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(cycleDate.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  if (p.hour < 4) cycleDate.setUTCDate(cycleDate.getUTCDate() - 1);
+  return `${cycleDate.getUTCFullYear()}-${String(cycleDate.getUTCMonth() + 1).padStart(2, '0')}-${String(cycleDate.getUTCDate()).padStart(2, '0')}`;
 }
 
 function getNextResetMs() {
   const p = getJakartaNowParts();
   const targetWib = new Date(Date.UTC(p.year, p.month, p.day, 4, 0, 0, 0));
-  if (p.hour >= 4) {
-    targetWib.setUTCDate(targetWib.getUTCDate() + 1);
-  }
-  // Convert WIB UTC-shifted ms back to real UTC ms
+  if (p.hour >= 4) targetWib.setUTCDate(targetWib.getUTCDate() + 1);
   return targetWib.getTime() - (7 * 60 * 60 * 1000);
 }
 
 function formatCountdown(ms) {
-  if (ms <= 0) return 'sebentar lagi';
-  const totalMin = Math.ceil(ms / 60000);
-  const hrs = Math.floor(totalMin / 60);
-  const mins = totalMin % 60;
-  if (hrs > 0) return `${hrs} jam ${mins} mnt lagi`;
-  return `${mins} mnt lagi`;
+  if (ms <= 0) return 'habis';
+  const totalSec = Math.floor(ms / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (days > 0) return `${days} hari ${hrs} jam ${mins} mnt`;
+  if (hrs > 0) return `${hrs} jam ${mins} mnt`;
+  if (mins > 0) return `${mins} mnt ${secs} dtk`;
+  return `${secs} dtk`;
+}
+
+function getDefaultRole() {
+  return {
+    role: 'gratis',
+    roleName: 'Gratis',
+    isUnlimited: false,
+    dailyLimit: DAILY_LIMIT_MAX,
+    isPermanent: true,
+    expiresAt: null,
+    code: null
+  };
+}
+
+function loadUserRole() {
+  try {
+    const raw = localStorage.getItem(USER_ROLE_KEY);
+    if (!raw) return getDefaultRole();
+    const r = JSON.parse(raw);
+    if (!r || !r.role) return getDefaultRole();
+    // Auto-revert to Gratis if timed / trial role expired
+    if (!r.isPermanent && r.expiresAt) {
+      const expMs = new Date(r.expiresAt).getTime();
+      if (!Number.isFinite(expMs) || Date.now() >= expMs) {
+        localStorage.removeItem(USER_ROLE_KEY);
+        return getDefaultRole();
+      }
+    }
+    return r;
+  } catch (e) {
+    return getDefaultRole();
+  }
+}
+
+function saveUserRole(roleObj) {
+  try {
+    localStorage.setItem(USER_ROLE_KEY, JSON.stringify(roleObj));
+  } catch (e) {}
 }
 
 function loadDailyLimit() {
@@ -57,7 +149,7 @@ function loadDailyLimit() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && parsed.cycle === cycle && typeof parsed.used === 'number') {
-        return { cycle, used: Math.min(Math.max(0, parsed.used), DAILY_LIMIT_MAX) };
+        return { cycle, used: Math.max(0, parsed.used) };
       }
     }
   } catch (e) {}
@@ -71,59 +163,328 @@ function saveDailyLimit(data) {
 }
 
 function getRemainingLimit() {
+  const r = loadUserRole();
+  if (r.isUnlimited) {
+    return Infinity;
+  }
+  const maxLim = Number.isFinite(r.dailyLimit) && r.dailyLimit > 0 ? r.dailyLimit : DAILY_LIMIT_MAX;
   const info = loadDailyLimit();
-  return Math.max(0, DAILY_LIMIT_MAX - info.used);
+  return Math.max(0, maxLim - info.used);
 }
 
 function consumeDailyLimit() {
+  const r = loadUserRole();
+  if (r.isUnlimited) {
+    updateLimitUI();
+    return;
+  }
   const info = loadDailyLimit();
-  if (info.used < DAILY_LIMIT_MAX) {
+  const maxLim = Number.isFinite(r.dailyLimit) && r.dailyLimit > 0 ? r.dailyLimit : DAILY_LIMIT_MAX;
+  if (info.used < maxLim) {
     info.used += 1;
     saveDailyLimit(info);
   }
   updateLimitUI();
 }
 
+function getRoleIconName(role) {
+  if (role === 'admin') return 'shield-check';
+  if (role === 'premium') return 'crown';
+  if (role === 'premium_trial') return 'sparkles';
+  return 'user';
+}
+
 function updateLimitUI() {
-  const remEl = document.getElementById('limitRemainingText');
-  const resetEl = document.getElementById('limitResetText');
+  const roleBadgeName = document.getElementById('roleBadgeName');
+  const roleAccessBadge = document.getElementById('roleAccessBadge');
+  const roleSubText = document.getElementById('roleSubText');
+  const roleIconWrap = document.getElementById('roleIconWrap');
   const barsEl = document.getElementById('limitBars');
-  if (!remEl || !resetEl || !barsEl) return;
+  if (!roleBadgeName || !roleAccessBadge || !roleSubText || !barsEl) return;
 
-  const remaining = getRemainingLimit();
-  const countdown = formatCountdown(getNextResetMs() - Date.now());
+  const r = loadUserRole();
+  const isUnl = r.isUnlimited || r.role === 'admin' || r.role === 'premium' || r.role === 'premium_trial';
 
-  remEl.textContent = `${remaining} / ${DAILY_LIMIT_MAX}`;
-  if (remaining === 0) {
-    remEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-white/50 tabular-nums';
-    resetEl.textContent = `Limit habis • Reset jam 04:00 WIB (${countdown})`;
+  roleBadgeName.textContent = r.roleName || 'Gratis';
+  if (roleIconWrap) {
+    const iconName = getRoleIconName(r.role);
+    roleIconWrap.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4"></i>`;
+    if (isUnl) {
+      roleIconWrap.className = 'w-10 h-10 rounded-2xl bg-white text-black flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(255,255,255,0.28)]';
+    } else {
+      roleIconWrap.className = 'w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white shrink-0';
+    }
+  }
+
+  if (isUnl) {
+    if (r.role === 'admin') {
+      roleAccessBadge.textContent = 'Membuka Semua';
+    } else if (r.role === 'premium_trial') {
+      roleAccessBadge.textContent = 'Unlimited Trial';
+    } else {
+      roleAccessBadge.textContent = 'Unlimited';
+    }
+    roleAccessBadge.className = 'text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white text-black font-semibold';
+
+    if (r.isPermanent || !r.expiresAt) {
+      roleSubText.textContent = 'Sisa: Permanen';
+    } else {
+      const remMs = new Date(r.expiresAt).getTime() - Date.now();
+      roleSubText.textContent = `Sisa: ${formatCountdown(remMs)}`;
+    }
+    barsEl.innerHTML = '<span class="px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-[10px] font-mono text-white">∞</span>';
   } else {
-    remEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-white tabular-nums';
-    resetEl.textContent = `Reset 04:00 WIB (${countdown}) • Error tidak mengurangi limit`;
+    const maxLim = Number.isFinite(r.dailyLimit) && r.dailyLimit > 0 ? r.dailyLimit : DAILY_LIMIT_MAX;
+    const rem = getRemainingLimit();
+    const cd = formatCountdown(getNextResetMs() - Date.now());
+    roleAccessBadge.textContent = `Limit ${rem} / ${maxLim}`;
+    roleAccessBadge.className = rem === 0
+      ? 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-white/50 tabular-nums'
+      : 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-white tabular-nums';
+    roleSubText.textContent = rem === 0
+      ? `Limit habis • Reset jam 04:00 WIB (${cd})`
+      : `Reset 04:00 WIB (${cd}) • Error tidak mengurangi limit`;
+
+    const barCount = Math.min(maxLim, 5);
+    let barsHtml = '';
+    for (let i = 0; i < barCount; i++) {
+      const active = i < Math.min(rem, barCount);
+      barsHtml += active
+        ? '<span class="w-5 h-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.35)] transition-all"></span>'
+        : '<span class="w-5 h-1.5 rounded-full bg-white/15 transition-all"></span>';
+    }
+    barsEl.innerHTML = barsHtml;
   }
 
-  let barsHtml = '';
-  for (let i = 0; i < DAILY_LIMIT_MAX; i++) {
-    const active = i < remaining;
-    barsHtml += active
-      ? '<span class="w-5 h-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.35)] transition-all"></span>'
-      : '<span class="w-5 h-1.5 rounded-full bg-white/15 transition-all"></span>';
-  }
-  barsEl.innerHTML = barsHtml;
+  applyUiTheme(r);
+  refreshIcons();
 }
 
-/* Supabase key-safe helpers */
-function cleanSupabaseUrl(u) {
-  return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+/* ==================== AUTO-SKIP & SASUKE INTRO VIDEO ==================== */
+function isAutoSkipEnabled() {
+  try {
+    return localStorage.getItem(AUTO_SKIP_KEY) === 'true';
+  } catch (e) {
+    return false;
+  }
 }
 
-function supabaseHeaders(key, extra = {}) {
-  const h = { 'apikey': key, ...extra };
-  if (String(key || '').startsWith('eyJ')) {
-    h['Authorization'] = `Bearer ${key}`;
-  }
-  return h;
+function setAutoSkipEnabled(val) {
+  try {
+    localStorage.setItem(AUTO_SKIP_KEY, val ? 'true' : 'false');
+  } catch (e) {}
+  updateAutoSkipUI();
+  setupThemeSwitcher();
 }
+
+function updateAutoSkipUI() {
+  const dot = document.getElementById('autoSkipDot');
+  const label = document.getElementById('autoSkipLabel');
+  const on = isAutoSkipEnabled();
+  if (label) label.textContent = on ? 'ON' : 'OFF';
+  if (dot) {
+    dot.className = on
+      ? 'w-2 h-2 rounded-full bg-white shadow-[0_0_8px_#fff] transition'
+      : 'w-2 h-2 rounded-full bg-white/30 transition';
+  }
+}
+
+function closeIntroVideo() {
+  const overlay = document.getElementById('introOverlay');
+  const video = document.getElementById('introVideo');
+  if (autoSkipTimer) {
+    clearTimeout(autoSkipTimer);
+    autoSkipTimer = null;
+  }
+  if (video) {
+    try {
+      video.pause();
+      video.currentTime = 0;
+    } catch (e) {}
+  }
+  if (overlay) overlay.classList.add('hidden');
+  updateLimitUI();
+}
+
+function playIntroVideo(roleName, subLabel) {
+  updateAutoSkipUI();
+  if (isAutoSkipEnabled()) {
+    updateLimitUI();
+    showToast(`Role berubah: ${roleName} (auto skip)`);
+    return;
+  }
+
+  const overlay = document.getElementById('introOverlay');
+  const video = document.getElementById('introVideo');
+  const titleEl = document.getElementById('introRoleTitle');
+  const subEl = document.getElementById('introRoleSub');
+  const unmuteBtn = document.getElementById('unmuteIntroBtn');
+
+  if (!overlay || !video) return;
+
+  if (titleEl) titleEl.textContent = `Role Aktif: ${roleName}`;
+  if (subEl) subEl.textContent = subLabel || 'Selamat menikmati akses baru';
+  if (unmuteBtn) unmuteBtn.classList.add('hidden');
+
+  overlay.classList.remove('hidden');
+  video.currentTime = 0;
+  video.muted = false;
+  video.play().catch(() => {
+    video.muted = true;
+    if (unmuteBtn) unmuteBtn.classList.remove('hidden');
+    video.play().catch(() => {
+      // Fallback auto close if video fails to load
+      autoSkipTimer = setTimeout(closeIntroVideo, 2000);
+    });
+  });
+
+  video.onended = () => {
+    closeIntroVideo();
+    showToast(`Selamat datang, ${roleName}!`);
+  };
+  video.onerror = () => {
+    closeIntroVideo();
+    showToast(`Role berubah: ${roleName}`);
+  };
+  refreshIcons();
+}
+
+function setupRedeemAndIntroListeners() {
+  const toggleRedeemBtn = document.getElementById('toggleRedeemBtn');
+  const redeemForm = document.getElementById('redeemForm');
+  const redeemChevron = document.getElementById('redeemChevron');
+  const redeemInput = document.getElementById('redeemInput');
+  const redeemBtnText = document.getElementById('redeemBtnText');
+  const redeemSubmitBtn = document.getElementById('redeemSubmitBtn');
+  const redeemFeedback = document.getElementById('redeemFeedback');
+
+  const skipIntroBtn = document.getElementById('skipIntroBtn');
+  const autoSkipToggleBtn = document.getElementById('autoSkipToggleBtn');
+  const unmuteIntroBtn = document.getElementById('unmuteIntroBtn');
+  const introVideo = document.getElementById('introVideo');
+
+  function showRedeemMsg(msg, ok) {
+    if (!redeemFeedback) return;
+    redeemFeedback.classList.remove('hidden');
+    redeemFeedback.className = ok
+      ? 'mt-2 text-[11px] px-3 py-2 rounded-xl border border-white/30 bg-white/10 text-white'
+      : 'mt-2 text-[11px] px-3 py-2 rounded-xl border border-white/15 bg-black/50 text-white/80';
+    redeemFeedback.textContent = msg;
+  }
+
+  if (toggleRedeemBtn && redeemForm) {
+    toggleRedeemBtn.addEventListener('click', () => {
+      const hidden = redeemForm.classList.toggle('hidden');
+      if (redeemChevron) redeemChevron.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      if (!hidden && redeemInput) redeemInput.focus();
+    });
+  }
+
+  if (redeemForm) {
+    redeemForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawCode = (redeemInput?.value || '').trim();
+      if (!rawCode) {
+        showRedeemMsg('Masukkan kode redeem terlebih dahulu.', false);
+        return;
+      }
+      if (!runtimeSupabaseUrl || !runtimeSupabaseKey) {
+        await loadRuntimeApiKey();
+      }
+      if (!runtimeSupabaseUrl || !runtimeSupabaseKey) {
+        showRedeemMsg('Koneksi server redeem belum dikonfigurasi.', false);
+        return;
+      }
+
+      if (redeemSubmitBtn) redeemSubmitBtn.disabled = true;
+      if (redeemBtnText) redeemBtnText.textContent = 'Mengecek...';
+
+      try {
+        const res = await fetch(`${runtimeSupabaseUrl}/rest/v1/rpc/user_redeem_code`, {
+          method: 'POST',
+          headers: supabaseHeaders(runtimeSupabaseKey, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ p_code: rawCode })
+        });
+
+        if (!res.ok) {
+          showRedeemMsg(`Gagal memeriksa kode (HTTP ${res.status}).`, false);
+          return;
+        }
+
+        const data = await res.json();
+        if (!data || !data.ok) {
+          showRedeemMsg(data?.message || 'Kode redeem tidak valid atau sudah habis.', false);
+          return;
+        }
+
+        let expiresAt = null;
+        if (!data.is_permanent && Number(data.duration_minutes) > 0) {
+          expiresAt = new Date(Date.now() + Number(data.duration_minutes) * 60000).toISOString();
+        } else if (!data.is_permanent && data.expires_at) {
+          expiresAt = data.expires_at;
+        }
+
+        const newRole = {
+          role: data.role || 'premium',
+          roleName: data.role_name || 'Premium',
+          isUnlimited: Boolean(data.is_unlimited),
+          dailyLimit: Number(data.daily_limit) || DAILY_LIMIT_MAX,
+          isPermanent: Boolean(data.is_permanent || !expiresAt),
+          expiresAt,
+          code: data.code || rawCode
+        };
+
+        saveUserRole(newRole);
+        updateLimitUI();
+        if (redeemInput) redeemInput.value = '';
+        const sisaLabel = newRole.isPermanent ? 'Sisa: Permanen' : `Sisa: ${formatCountdown(new Date(expiresAt).getTime() - Date.now())}`;
+        showRedeemMsg(`Berhasil! Role aktif: ${newRole.roleName} (${sisaLabel}).`, true);
+
+        // Play Sasuke intro video when redeeming Premium, Premium Trial, or Admin
+        if (newRole.role === 'premium' || newRole.role === 'premium_trial' || newRole.role === 'admin') {
+          playIntroVideo(newRole.roleName, sisaLabel);
+        } else {
+          showToast(`Role berubah: ${newRole.roleName}`);
+        }
+      } catch (err) {
+        showRedeemMsg('Tidak dapat terhubung ke server redeem.', false);
+      } finally {
+        if (redeemSubmitBtn) redeemSubmitBtn.disabled = false;
+        if (redeemBtnText) redeemBtnText.textContent = 'Redeem';
+      }
+    });
+  }
+
+  if (skipIntroBtn) {
+    skipIntroBtn.addEventListener('click', () => {
+      closeIntroVideo();
+      const r = loadUserRole();
+      showToast(`Role aktif: ${r.roleName}`);
+    });
+  }
+
+  if (autoSkipToggleBtn) {
+    autoSkipToggleBtn.addEventListener('click', () => {
+      const next = !isAutoSkipEnabled();
+      setAutoSkipEnabled(next);
+      showToast(next ? 'Auto Skip diaktifkan' : 'Auto Skip dimatikan');
+      if (next && !document.getElementById('introOverlay')?.classList.contains('hidden')) {
+        closeIntroVideo();
+      }
+    });
+  }
+
+  if (unmuteIntroBtn && introVideo) {
+    unmuteIntroBtn.addEventListener('click', () => {
+      introVideo.muted = false;
+      introVideo.play().catch(() => {});
+      unmuteIntroBtn.classList.add('hidden');
+    });
+  }
+
+  updateAutoSkipUI();
+}
+/* ==================== END ROLE SYSTEM ==================== */
 
 const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
@@ -1200,7 +1561,7 @@ function getFromStaticDb(inputUrl) {
 
       if (getRemainingLimit() <= 0) {
         const cd = formatCountdown(getNextResetMs() - Date.now());
-        renderErrorResult(state.detectedTool, `Limit harian habis (0 / ${DAILY_LIMIT_MAX}). Reset kembali jam 04:00 WIB (${cd}).`);
+        renderErrorResult(state.detectedTool, `Limit harian habis (0 / ${loadUserRole().dailyLimit || DAILY_LIMIT_MAX}). Reset kembali jam 04:00 WIB (${cd}), atau gunakan kode redeem.`);
         return;
       }
 
@@ -1425,7 +1786,9 @@ function getFromStaticDb(inputUrl) {
       loadRuntimeApiKey();
       loadStaticDatabase();
       updateLimitUI();
-      setInterval(updateLimitUI, 60000);
+      setupRedeemAndIntroListeners();
+      if (roleUiTimer) clearInterval(roleUiTimer);
+      roleUiTimer = setInterval(updateLimitUI, 1000);
       state.history = loadHistory();
       renderHistory();
       setView('bypass');
