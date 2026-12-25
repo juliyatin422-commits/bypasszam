@@ -87,6 +87,10 @@ function setupThemeSwitcher() {
         e.preventDefault();
         e.stopPropagation();
         const targetView = navItem.dataset.fnav;
+        if (targetView === 'profile') {
+          if (typeof openProfileMenuModal === 'function') openProfileMenuModal();
+          return;
+        }
         if (typeof window.appSetView === 'function') {
           window.appSetView(targetView);
         } else {
@@ -297,7 +301,7 @@ function updateLimitUI() {
     if (r.role === 'admin') {
       roleAccessBadge.textContent = 'Membuka Semua';
     } else if (r.role === 'premium_trial') {
-      roleAccessBadge.textContent = 'Unlimited Trial';
+      roleAccessBadge.textContent = 'Unlimited Fortunzy';
     } else {
       roleAccessBadge.textContent = 'Unlimited';
     }
@@ -495,7 +499,7 @@ function setupRedeemAndIntroListeners() {
         const sisaLabel = newRole.isPermanent ? 'Sisa: Permanen' : `Sisa: ${formatCountdown(new Date(expiresAt).getTime() - Date.now())}`;
         showRedeemMsg(`Berhasil! Role aktif: ${newRole.roleName} (${sisaLabel}).`, true);
 
-        // Play Sasuke intro video when redeeming Premium, Premium Trial, or Admin
+        // Play Sasuke intro video when redeeming Premium, Fortunzy, or Admin
         if (newRole.role === 'premium' || newRole.role === 'premium_trial' || newRole.role === 'admin') {
           playIntroVideo(newRole.roleName, sisaLabel);
         } else {
@@ -1254,13 +1258,23 @@ function getFromStaticDb(inputUrl) {
 
     function setView(viewName) {
       state.view = viewName;
+      const viewChatEl = document.getElementById('viewChat');
       if (viewName === 'bypass') {
         viewBypass.classList.remove('hidden');
         viewAllowed.classList.add('hidden');
+        viewChatEl?.classList.add('hidden');
+        if (typeof stopChatPolling === 'function') stopChatPolling();
+      } else if (viewName === 'chat') {
+        viewBypass.classList.add('hidden');
+        viewAllowed.classList.add('hidden');
+        viewChatEl?.classList.remove('hidden');
+        if (typeof startChatPolling === 'function') startChatPolling();
       } else {
         viewBypass.classList.add('hidden');
+        viewChatEl?.classList.add('hidden');
         viewAllowed.classList.remove('hidden');
         renderAllowedGrid();
+        if (typeof stopChatPolling === 'function') stopChatPolling();
       }
 
       navButtons.forEach(btn => {
@@ -2085,7 +2099,7 @@ function syncRoleFromUser(user) {
     const curr = loadUserRole();
     saveUserRole({
       role: r,
-      roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Premium Trial' : 'Premium',
+      roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Fortunzy' : 'Premium',
       expiresAt: curr.role === r ? (curr.expiresAt || null) : null,
       isUnlimited: true,
       dailyLimit: 0,
@@ -2367,4 +2381,423 @@ document.addEventListener('click', (e) => {
 
 if (typeof setupThemeSwitcher === 'function') {
   setupThemeSwitcher();
+}
+
+
+/* ==================== CHAT GLOBAL (GAMBAR, VOICE CHAT, REPLY, TIERED ROLE) ==================== */
+const LOCAL_CHAT_KEY = 'bypasszamz_local_chat_v1';
+var chatPollTimer = null;
+var chatMessagesData = [];
+var chatReplyTarget = null;
+var chatPendingImage = '';
+var chatMediaRecorder = null;
+var chatAudioChunks = [];
+var chatRecInterval = null;
+var chatRecSeconds = 0;
+
+function normalizeRoleSlug(r) {
+  const s = String(r || 'gratis').toLowerCase().trim();
+  if (s === 'admin') return 'admin';
+  if (s === 'fortunzy' || s === 'premium_trial') return 'premium_trial';
+  if (s === 'premium') return 'premium';
+  return 'gratis';
+}
+
+function getRoleDisplayLabel(r) {
+  const slug = normalizeRoleSlug(r);
+  if (slug === 'admin') return 'Admin';
+  if (slug === 'premium_trial') return 'Fortunzy';
+  if (slug === 'premium') return 'Premium';
+  return 'Free';
+}
+
+function escapeChatHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[m]));
+}
+
+function formatChatTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return ''; }
+}
+
+function loadLocalChat() {
+  try {
+    const raw = localStorage.getItem(LOCAL_CHAT_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) { return []; }
+}
+
+function saveLocalChat(list) {
+  try {
+    localStorage.setItem(LOCAL_CHAT_KEY, JSON.stringify(list.slice(-60)));
+  } catch (e) {}
+}
+
+function renderChatMessages() {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  const me = loadAuthUser();
+  const myRole = normalizeRoleSlug(loadUserRole().role);
+  const wasNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+
+  if (!chatMessagesData.length) {
+    box.innerHTML = `<div class="text-center text-xs text-white/60 py-12">Belum ada pesan. Mulai obrolan pertama di Chat Global!</div>`;
+    return;
+  }
+
+  box.innerHTML = chatMessagesData.map(m => {
+    const isMe = me && (m.user_id === me.id || m.username === me.username);
+    const rSlug = normalizeRoleSlug(m.role);
+    const rLabel = getRoleDisplayLabel(m.role);
+    const avHtml = m.avatar_url
+      ? `<img src="${escapeChatHtml(m.avatar_url)}" alt="${escapeChatHtml(m.username)}" loading="lazy" />`
+      : `<div class="role-avatar-fb">${escapeChatHtml((m.username || '?').slice(0,2).toUpperCase())}</div>`;
+
+    const replyHtml = m.reply_sender
+      ? `<div class="mb-2 px-2.5 py-1.5 rounded-xl bg-black/30 border-l-2 border-white/70 text-[11px]">
+           <span class="font-bold text-white">@${escapeChatHtml(m.reply_sender)}</span>
+           <div class="text-white/75 truncate">${escapeChatHtml(m.reply_snippet || 'Lampiran')}</div>
+         </div>`
+      : '';
+
+    const imgHtml = m.image_url
+      ? `<button type="button" data-zoom-img="${escapeChatHtml(m.image_url)}" class="block mt-2 rounded-2xl overflow-hidden border border-white/25 max-w-[260px]">
+           <img src="${escapeChatHtml(m.image_url)}" alt="Gambar" class="w-full h-auto block object-cover" loading="lazy" />
+         </button>`
+      : '';
+
+    const audioHtml = m.audio_url
+      ? `<div class="mt-2">
+           <audio controls preload="metadata" src="${escapeChatHtml(m.audio_url)}" class="chat-audio"></audio>
+         </div>`
+      : '';
+
+    const textHtml = m.message
+      ? `<div class="text-sm text-white leading-relaxed whitespace-pre-wrap">${escapeChatHtml(m.message)}</div>`
+      : '';
+
+    const canDelete = isMe || myRole === 'admin';
+    const crownPrefix = rSlug === 'admin' ? '👑 ' : rSlug === 'premium_trial' ? '✦ ' : rSlug === 'premium' ? '◆ ' : '';
+
+    return `
+      <div class="flex items-start gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
+        <div class="role-avatar-wrap role-ring-${rSlug}">
+          ${avHtml}
+        </div>
+        <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+          <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
+            <span class="text-xs font-bold text-white">${escapeChatHtml(m.username)}</span>
+            <span class="chat-role-badge rbadge-${rSlug}">${crownPrefix}${rLabel}</span>
+            <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
+          </div>
+          <div class="chat-bubble bubble-${rSlug}">
+            ${replyHtml}
+            ${textHtml}
+            ${imgHtml}
+            ${audioHtml}
+          </div>
+          <div class="flex items-center gap-3 mt-1 px-1">
+            <button type="button" data-reply-id="${escapeChatHtml(m.id)}" data-reply-user="${escapeChatHtml(m.username)}" data-reply-text="${escapeChatHtml(m.message || (m.image_url ? '[Gambar]' : m.audio_url ? '[Voice Note]' : 'Pesan'))}" class="text-[10px] font-semibold text-white/65 hover:text-white transition">Balas</button>
+            ${canDelete ? `<button type="button" data-del-chat="${escapeChatHtml(m.id)}" class="text-[10px] font-semibold text-red-300/80 hover:text-red-200 transition">Hapus</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  if (wasNearBottom) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+async function fetchGlobalChat(scrollToBottom = false) {
+  const statusEl = document.getElementById('chatStatusSub');
+  try {
+    const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
+    if (Array.isArray(res)) {
+      chatMessagesData = res;
+      if (statusEl) statusEl.textContent = `Online • ${res.length} pesan`;
+    }
+  } catch (e) {
+    chatMessagesData = loadLocalChat();
+    if (statusEl) statusEl.textContent = chatMessagesData.length ? `${chatMessagesData.length} pesan` : 'Teks, gambar, voice & balas pesan';
+  }
+  renderChatMessages();
+  if (scrollToBottom) {
+    const box = document.getElementById('chatMessages');
+    if (box) box.scrollTop = box.scrollHeight;
+  }
+}
+
+function startChatPolling() {
+  fetchGlobalChat(true);
+  if (chatPollTimer) clearInterval(chatPollTimer);
+  chatPollTimer = setInterval(() => {
+    const st = window.appState || {};
+    if (st.view === 'chat') fetchGlobalChat(false);
+  }, 4000);
+}
+
+function stopChatPolling() {
+  if (chatPollTimer) {
+    clearInterval(chatPollTimer);
+    chatPollTimer = null;
+  }
+}
+
+function clearChatReply() {
+  chatReplyTarget = null;
+  document.getElementById('chatReplyBar')?.classList.add('hidden');
+}
+
+function clearChatImage() {
+  chatPendingImage = '';
+  document.getElementById('chatImgPreviewBar')?.classList.add('hidden');
+  const inp = document.getElementById('chatImgInput');
+  if (inp) inp.value = '';
+}
+
+async function sendGlobalChatMessage(audioUrl = '') {
+  const me = loadAuthUser();
+  if (!me) {
+    openAuthOverlay('login');
+    return;
+  }
+  const input = document.getElementById('chatInput');
+  const text = (input ? input.value : '').trim();
+  if (!text && !chatPendingImage && !audioUrl) return;
+
+  const roleObj = loadUserRole();
+  const roleSlug = normalizeRoleSlug(roleObj.role || me.role);
+  const payload = {
+    p_user_id: String(me.id || '00000000-0000-0000-0000-000000000000'),
+    p_username: me.username,
+    p_role: roleSlug,
+    p_avatar_url: me.avatar_url || '',
+    p_message: text,
+    p_image_url: chatPendingImage || '',
+    p_audio_url: audioUrl || '',
+    p_reply_to_id: chatReplyTarget ? chatReplyTarget.id : null,
+    p_reply_sender: chatReplyTarget ? chatReplyTarget.user : '',
+    p_reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : ''
+  };
+
+  const sendBtn = document.getElementById('chatSendBtn');
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    const res = await supabaseRpcUser('chat_send_message', payload);
+    if (res && res.ok && res.row) {
+      chatMessagesData.push(res.row);
+    } else {
+      await fetchGlobalChat(true);
+    }
+  } catch (e) {
+    const localRow = {
+      id: `l-${Date.now()}`,
+      user_id: me.id,
+      username: me.username,
+      role: roleSlug,
+      avatar_url: me.avatar_url || '',
+      message: text,
+      image_url: chatPendingImage || '',
+      audio_url: audioUrl || '',
+      reply_sender: chatReplyTarget ? chatReplyTarget.user : '',
+      reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : '',
+      created_at: new Date().toISOString()
+    };
+    const list = loadLocalChat();
+    list.push(localRow);
+    saveLocalChat(list);
+    chatMessagesData = list;
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+
+  if (input) input.value = '';
+  clearChatReply();
+  clearChatImage();
+  renderChatMessages();
+  const box = document.getElementById('chatMessages');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+
+function stopVoiceRecording(discard = false) {
+  if (chatRecInterval) {
+    clearInterval(chatRecInterval);
+    chatRecInterval = null;
+  }
+  document.getElementById('chatRecBar')?.classList.add('hidden');
+  if (chatMediaRecorder && chatMediaRecorder.state !== 'inactive') {
+    chatMediaRecorder._discard = discard;
+    try { chatMediaRecorder.stop(); } catch (e) {}
+  }
+}
+
+function setupGlobalChatUI() {
+  const form = document.getElementById('chatForm');
+  const refreshBtn = document.getElementById('chatRefreshBtn');
+  const msgBox = document.getElementById('chatMessages');
+  const cancelReply = document.getElementById('chatCancelReplyBtn');
+  const imgInput = document.getElementById('chatImgInput');
+  const cancelImg = document.getElementById('chatCancelImgBtn');
+  const emojiToggle = document.getElementById('chatEmojiToggleBtn');
+  const emojiBar = document.getElementById('chatEmojiBar');
+  const micBtn = document.getElementById('chatMicBtn');
+  const recCancel = document.getElementById('chatRecCancelBtn');
+  const recSend = document.getElementById('chatRecSendBtn');
+  const lb = document.getElementById('chatLightbox');
+  const closeLb = document.getElementById('closeLightboxBtn');
+
+  if (form) {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendGlobalChatMessage('');
+    });
+  }
+  if (refreshBtn) refreshBtn.addEventListener('click', () => fetchGlobalChat(true));
+  if (cancelReply) cancelReply.addEventListener('click', clearChatReply);
+  if (cancelImg) cancelImg.addEventListener('click', clearChatImage);
+  if (emojiToggle && emojiBar) {
+    emojiToggle.addEventListener('click', () => emojiBar.classList.toggle('hidden'));
+    emojiBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-emoji]');
+      if (!btn) return;
+      const inp = document.getElementById('chatInput');
+      if (inp) {
+        inp.value += btn.dataset.emoji;
+        inp.focus();
+      }
+    });
+  }
+
+  if (imgInput) {
+    imgInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 760;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const cw = Math.round(img.width * scale);
+          const ch = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          canvas.getContext('2d').drawImage(img, 0, 0, cw, ch);
+          chatPendingImage = canvas.toDataURL('image/jpeg', 0.72);
+          const th = document.getElementById('chatImgPreviewThumb');
+          if (th) th.src = chatPendingImage;
+          document.getElementById('chatImgPreviewBar')?.classList.remove('hidden');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  if (micBtn) {
+    micBtn.addEventListener('click', async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Browser tidak mendukung rekaman suara');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chatAudioChunks = [];
+        chatRecSeconds = 0;
+        const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+        chatMediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        chatMediaRecorder._discard = false;
+
+        chatMediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chatAudioChunks.push(ev.data);
+        };
+        chatMediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          if (chatMediaRecorder._discard || !chatAudioChunks.length) return;
+          const blob = new Blob(chatAudioChunks, { type: chatMediaRecorder.mimeType || 'audio/webm' });
+          const fr = new FileReader();
+          fr.onloadend = () => sendGlobalChatMessage(fr.result);
+          fr.readAsDataURL(blob);
+        };
+
+        chatMediaRecorder.start();
+        document.getElementById('chatRecBar')?.classList.remove('hidden');
+        const tEl = document.getElementById('chatRecTimer');
+        if (tEl) tEl.textContent = '0:00';
+        chatRecInterval = setInterval(() => {
+          chatRecSeconds++;
+          const m = Math.floor(chatRecSeconds / 60);
+          const s = String(chatRecSeconds % 60).padStart(2, '0');
+          if (tEl) tEl.textContent = `${m}:${s}`;
+          if (chatRecSeconds >= 45) stopVoiceRecording(false);
+        }, 1000);
+      } catch (err) {
+        showToast('Izin mikrofon ditolak');
+      }
+    });
+  }
+  if (recCancel) recCancel.addEventListener('click', () => stopVoiceRecording(true));
+  if (recSend) recSend.addEventListener('click', () => stopVoiceRecording(false));
+
+  if (msgBox) {
+    msgBox.addEventListener('click', async (e) => {
+      const rep = e.target.closest('[data-reply-id]');
+      if (rep) {
+        chatReplyTarget = {
+          id: rep.dataset.replyId,
+          user: rep.dataset.replyUser,
+          snippet: rep.dataset.replyText
+        };
+        const uEl = document.getElementById('chatReplyUser');
+        const sEl = document.getElementById('chatReplySnippet');
+        if (uEl) uEl.textContent = chatReplyTarget.user;
+        if (sEl) sEl.textContent = chatReplyTarget.snippet;
+        document.getElementById('chatReplyBar')?.classList.remove('hidden');
+        document.getElementById('chatInput')?.focus();
+        return;
+      }
+
+      const zoom = e.target.closest('[data-zoom-img]');
+      if (zoom && lb) {
+        const lImg = document.getElementById('chatLightboxImg');
+        if (lImg) lImg.src = zoom.dataset.zoomImg;
+        lb.classList.remove('hidden');
+        return;
+      }
+
+      const del = e.target.closest('[data-del-chat]');
+      if (del) {
+        const mid = del.dataset.delChat;
+        const me = loadAuthUser();
+        const myRole = normalizeRoleSlug(loadUserRole().role);
+        try {
+          await supabaseRpcUser('chat_delete_message', {
+            p_id: mid,
+            p_user_id: me ? String(me.id) : '',
+            p_is_admin: myRole === 'admin'
+          });
+        } catch (err) {}
+        chatMessagesData = chatMessagesData.filter(x => String(x.id) !== String(mid));
+        saveLocalChat(chatMessagesData);
+        renderChatMessages();
+      }
+    });
+  }
+
+  if (closeLb && lb) closeLb.addEventListener('click', () => lb.classList.add('hidden'));
+  if (lb) lb.addEventListener('click', (e) => { if (e.target === lb) lb.classList.add('hidden'); });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupGlobalChatUI);
+} else {
+  setupGlobalChatUI();
 }

@@ -23,7 +23,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body class="relative theme-glass">
   <!-- Background -->
@@ -65,7 +65,17 @@
       </button>
 
       <!-- Menu 2: Allowed Links -->
-      <button type="button" data-nav="allowed" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border">
+      <button type="button" data-nav="chat" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border bg-transparent border-transparent text-white/65 hover:bg-white/5">
+        <span class="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+        </span>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-white truncate">Chat Global</span>
+          <span class="block text-[11px] text-white/50 truncate">Gambar, voice &amp; balas pesan</span>
+        </span>
+      </button>
+
+            <button type="button" data-nav="allowed" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border">
         <span class="w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 border border-white/10">
           <i data-lucide="list-checks" class="w-4 h-4"></i>
         </span>
@@ -153,7 +163,7 @@
           </div>
         </div>
 
-        <!-- Theme Switcher (Premium, Premium Trial & Admin only) -->
+        <!-- Theme Switcher (Premium, Fortunzy & Admin only) -->
         <div id="themeToggleWrap" class="hidden pt-3 border-t border-white/10 flex items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-white/65 flex items-center gap-1.5">
             <i data-lucide="layers" class="w-3.5 h-3.5"></i>
@@ -369,6 +379,103 @@
       </div>
     </section>
 
+
+    <!-- ==================== VIEW 3: CHAT GLOBAL ==================== -->
+    <section id="viewChat" class="hidden fade-in w-full max-w-5xl mx-auto">
+      <div class="liquid-glass rounded-[28px] overflow-hidden flex flex-col chat-shell">
+        <!-- Chat Header -->
+        <div class="px-4 sm:px-5 py-3.5 border-b border-white/15 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-full bg-white/15 border border-white/30 flex items-center justify-center shrink-0">
+              <i data-lucide="message-circle" class="w-4 h-4 text-white"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm sm:text-base font-bold text-white truncate">Chat Global</h2>
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" title="Live"></span>
+              </div>
+              <div id="chatStatusSub" class="text-[11px] text-white/70 truncate">Live Chat</div>
+            </div>
+          </div>
+          <button id="chatRefreshBtn" type="button" class="glass-soft h-9 px-3 rounded-full text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-white/20 transition shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
+
+        <!-- Messages List -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-3.5 chat-messages">
+          <div class="text-center text-xs text-white/60 py-10">Memuat pesan global...</div>
+        </div>
+
+        <!-- Reply Preview Bar -->
+        <div id="chatReplyBar" class="hidden px-4 py-2 border-t border-white/15 bg-white/10 flex items-center justify-between gap-2">
+          <div class="min-w-0 border-l-2 border-white pl-2.5">
+            <div class="text-[10px] font-bold text-white">Membalas @<span id="chatReplyUser">user</span></div>
+            <div id="chatReplySnippet" class="text-[11px] text-white/75 truncate">...</div>
+          </div>
+          <button id="chatCancelReplyBtn" type="button" class="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center text-white hover:bg-white/25 shrink-0">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Image Attachment Preview Bar -->
+        <div id="chatImgPreviewBar" class="hidden px-4 py-2 border-t border-white/15 bg-white/10 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img id="chatImgPreviewThumb" src="" alt="Preview" class="w-11 h-11 rounded-xl object-cover border border-white/40 shrink-0" />
+            <div class="text-xs text-white truncate">Gambar siap dikirim</div>
+          </div>
+          <button id="chatCancelImgBtn" type="button" class="w-7 h-7 rounded-full bg-white/15 flex items-center justify-center text-white hover:bg-white/25 shrink-0">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Quick Emoji Bar -->
+        <div id="chatEmojiBar" class="hidden px-4 py-2 border-t border-white/15 bg-white/5 flex items-center gap-2 overflow-x-auto">
+          <button type="button" data-emoji="😂" class="text-lg hover:scale-125 transition">😂</button>
+          <button type="button" data-emoji="🔥" class="text-lg hover:scale-125 transition">🔥</button>
+          <button type="button" data-emoji="❤️" class="text-lg hover:scale-125 transition">❤️</button>
+          <button type="button" data-emoji="✨" class="text-lg hover:scale-125 transition">✨</button>
+          <button type="button" data-emoji="👍" class="text-lg hover:scale-125 transition">👍</button>
+          <button type="button" data-emoji="😎" class="text-lg hover:scale-125 transition">😎</button>
+          <button type="button" data-emoji="🎉" class="text-lg hover:scale-125 transition">🎉</button>
+          <button type="button" data-emoji="🚀" class="text-lg hover:scale-125 transition">🚀</button>
+          <button type="button" data-emoji="👋" class="text-lg hover:scale-125 transition">👋</button>
+          <button type="button" data-emoji="👑" class="text-lg hover:scale-125 transition">👑</button>
+        </div>
+
+        <!-- Voice Recording Live Bar -->
+        <div id="chatRecBar" class="hidden px-4 py-2.5 border-t border-white/20 bg-red-500/20 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-400 animate-pulse"></span>
+            <span class="text-xs font-semibold text-white">Merekam suara... <span id="chatRecTimer">0:00</span></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="chatRecCancelBtn" type="button" class="px-3 py-1.5 rounded-full bg-white/15 text-[11px] font-semibold text-white hover:bg-white/25">Batal</button>
+            <button id="chatRecSendBtn" type="button" class="btn-white px-3.5 py-1.5 rounded-full text-[11px] font-bold">Kirim VN</button>
+          </div>
+        </div>
+
+        <!-- Composer -->
+        <form id="chatForm" class="p-3 sm:p-3.5 border-t border-white/15 bg-black/25 flex items-center gap-2">
+          <button id="chatEmojiToggleBtn" type="button" aria-label="Emoji" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0">
+            <i data-lucide="smile" class="w-4 h-4"></i>
+          </button>
+          <label aria-label="Kirim Gambar" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0 cursor-pointer">
+            <i data-lucide="image" class="w-4 h-4"></i>
+            <input id="chatImgInput" type="file" accept="image/*" class="hidden" />
+          </label>
+          <input id="chatInput" type="text" maxlength="800" placeholder="Tulis pesan..." class="auth-input flex-1 min-w-0 h-10 px-4 rounded-full text-sm text-white" />
+          <button id="chatMicBtn" type="button" aria-label="Rekam Voice Chat" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0">
+            <i data-lucide="mic" class="w-4 h-4"></i>
+          </button>
+          <button id="chatSendBtn" type="submit" aria-label="Kirim Pesan" class="btn-white w-10 h-10 rounded-full flex items-center justify-center shrink-0">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+    </section>
+
   </main>
 
 
@@ -379,6 +486,11 @@
       <span>Bypass</span>
     </button>
 
+    <button type="button" data-fnav="chat" class="fnav-item">
+      <i data-lucide="message-circle" class="w-4 h-4"></i>
+      <span>Chat</span>
+    </button>
+
     <button id="centerActionBtn" type="button" aria-label="Aksi Cepat Bypass" class="fnav-center-btn">
       <i data-lucide="zap" class="w-5 h-5"></i>
     </button>
@@ -386,6 +498,11 @@
     <button type="button" data-fnav="allowed" class="fnav-item">
       <i data-lucide="list-checks" class="w-4 h-4"></i>
       <span>Link</span>
+    </button>
+
+    <button type="button" data-fnav="profile" class="fnav-item">
+      <i data-lucide="user" class="w-4 h-4"></i>
+      <span>Profil</span>
     </button>
   </nav>
 
@@ -549,6 +666,14 @@
       </div>
     </div>
   </div>
-  <script src="script.js?v=14"></script>
+    <!-- Chat Image Lightbox -->
+  <div id="chatLightbox" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-label="Preview Gambar">
+    <button id="closeLightboxBtn" type="button" class="fixed top-4 right-4 btn-white w-10 h-10 rounded-full flex items-center justify-center z-50">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+    <img id="chatLightboxImg" src="" alt="Gambar" class="max-w-[94vw] max-h-[84vh] rounded-2xl border border-white/30 shadow-2xl object-contain" />
+  </div>
+
+  <script src="script.js?v=16"></script>
 </body>
 </html>
