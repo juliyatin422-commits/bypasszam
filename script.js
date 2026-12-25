@@ -2077,22 +2077,22 @@ function showAuthFeedback(msg, ok = false) {
 }
 
 function syncRoleFromUser(user) {
-  if (!user || !user.role) return;
-  const r = String(user.role).toLowerCase();
+  if (!user) return;
+  const r = String(user.role || 'gratis').toLowerCase();
   if (r === 'premium' || r === 'premium_trial' || r === 'admin') {
     const curr = loadUserRole();
-    if (curr.role !== r) {
-      saveUserRole({
-        role: r,
-        roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Premium Trial' : 'Premium',
-        expiresAt: curr.expiresAt || null,
-        isUnlimited: true,
-        dailyLimit: 0,
-        code: curr.code || 'ACCOUNT'
-      });
-      updateRoleUI();
-    }
+    saveUserRole({
+      role: r,
+      roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Premium Trial' : 'Premium',
+      expiresAt: curr.role === r ? (curr.expiresAt || null) : null,
+      isUnlimited: true,
+      dailyLimit: 0,
+      code: curr.code || 'ACCOUNT'
+    });
+  } else {
+    saveUserRole(getDefaultRole());
   }
+  updateLimitUI();
 }
 
 function setupAuthAndProfileUI() {
@@ -2130,6 +2130,8 @@ function setupAuthAndProfileUI() {
   if (pmLogoutBtn) {
     pmLogoutBtn.addEventListener('click', () => {
       saveAuthUser(null);
+      saveUserRole(getDefaultRole());
+      updateLimitUI();
       closeProfileMenuModal();
       updateHeaderUserUI();
       openAuthOverlay('login');
@@ -2152,20 +2154,7 @@ function setupAuthAndProfileUI() {
           if (!res || !res.ok) throw new Error((res && res.error) || 'Login gagal.');
           user = res.user;
         } catch (netErr) {
-          const msg = String(netErr.message || '');
-          if (msg.includes('salah') || msg.includes('tidak ditemukan') || msg.includes('dinonaktifkan')) {
-            throw netErr;
-          }
-          const locals = loadLocalUsers();
-          const hit = locals.find(u =>
-            u.username.toLowerCase() === ident.toLowerCase() ||
-            (u.email && u.email.toLowerCase() === ident.toLowerCase())
-          );
-          if (!hit || hit._pw !== pw) {
-            throw new Error('Tidak dapat terhubung ke database user (atau akun tidak ditemukan). Pastikan supabase-users.sql sudah dijalankan.');
-          }
-          user = { ...hit };
-          delete user._pw;
+          throw new Error(netErr.message || 'Gagal terhubung ke Supabase.');
         }
         saveAuthUser(user);
         syncRoleFromUser(user);
@@ -2201,36 +2190,16 @@ function setupAuthAndProfileUI() {
             p_display_name: displayName,
             p_email: email,
             p_password: pw,
-            p_role: loadUserRole().role || 'gratis'
+            p_role: 'gratis'
           });
           if (!res || !res.ok) throw new Error((res && res.error) || 'Registrasi gagal.');
           user = res.user;
         } catch (netErr) {
-          const msg = String(netErr.message || '');
-          if (msg.includes('sudah dipakai') || msg.includes('karakter') || msg.includes('minimal')) {
-            throw netErr;
-          }
-          const locals = loadLocalUsers();
-          if (locals.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-            throw new Error('Username sudah dipakai.');
-          }
-          const created = {
-            id: `local-${Date.now()}`,
-            username,
-            display_name: displayName || username,
-            email,
-            role: loadUserRole().role || 'gratis',
-            avatar_id: '',
-            avatar_url: '',
-            is_active: true,
-            _pw: pw
-          };
-          locals.push(created);
-          saveLocalUsers(locals);
-          user = { ...created };
-          delete user._pw;
+          throw new Error(`Supabase error: ${netErr.message || 'tidak bisa terhubung'}`);
         }
         saveAuthUser(user);
+        saveUserRole(getDefaultRole());
+        updateLimitUI();
         updateHeaderUserUI();
         closeAuthOverlay();
         showToast('Akun dibuat! Pilih foto profil bundar.');
