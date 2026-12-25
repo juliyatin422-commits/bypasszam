@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Redeem — bypasszamz</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #050506;
+  color: #f5f5f7;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: #050506;
+}
+
+.grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: radial-gradient(ellipse 85% 70% at 50% 25%, #000 18%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 70% at 50% 25%, #000 18%, transparent 100%);
+}
+
+/* Monochrome Liquid Glass Surfaces */
+.glass,
+.liquid-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(255, 255, 255, 0.03) 48%,
+    rgba(255, 255, 255, 0.055) 100%
+  );
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-soft,
+.liquid-pill {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.glass-card {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(14, 14, 17, 0.62) 100%
+  );
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(20, 20, 24, 0.72) 100%
+  );
+  transform: translateY(-2px);
+}
+
+.glass-input {
+  background: rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.48);
+  background: rgba(0, 0, 0, 0.66);
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.09),
+    inset 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.btn-white {
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%);
+  color: #09090b;
+  box-shadow:
+    0 10px 26px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.btn-white:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 14px 32px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.btn-white:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-white:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Liquid Glass Intro Video Overlay */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(3, 3, 5, 0.92);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.intro-overlay.hidden {
+  display: none;
+}
+
+.intro-frame {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  border-radius: 28px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Drawer transition */
+#sidebarDrawer {
+  transform: translateX(-105%);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#sidebarDrawer.open {
+  transform: translateX(0);
+}
+
+#drawerBackdrop {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+#drawerBackdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Hide scrollbars cleanly */
+::-webkit-scrollbar {
+  width: 0px;
+  height: 0px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.fade-in {
+  animation: fadeIn 0.28s ease-out both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.pulse-dot {
+  animation: pulseDot 2s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+  </style>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="relative">
+  <div class="ambient-bg"></div>
+  <div class="grid-overlay"></div>
+
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-black/50 backdrop-blur-xl">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2.5 text-white hover:opacity-85 transition">
+        <span class="w-9 h-9 rounded-xl liquid-pill flex items-center justify-center">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        </span>
+        <div>
+          <span class="font-semibold tracking-tight text-white text-base block leading-tight">bypasszamz</span>
+          <span class="text-[10px] uppercase tracking-[0.18em] text-white/45 block">/setadminredem</span>
+        </div>
+      </a>
+      <button id="logoutBtn" type="button" class="hidden liquid-pill px-3.5 py-2 rounded-xl text-xs font-medium text-white/80 hover:text-white transition flex items-center gap-1.5">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        Keluar
+      </button>
+    </div>
+  </header>
+
+  <main class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12 fade-in">
+
+    <!-- LOGIN GATE (Password verified strictly via Supabase RPC) -->
+    <section id="loginView" class="max-w-md mx-auto mt-6">
+      <div class="liquid-glass rounded-3xl p-6 sm:p-8 space-y-5">
+        <div class="text-center">
+          <div class="w-12 h-12 rounded-2xl bg-white text-black flex items-center justify-center mx-auto mb-4 shadow-[0_0_24px_rgba(255,255,255,0.22)]">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <h1 class="text-xl font-semibold text-white">Panel Admin Redeem</h1>
+          <p class="text-xs text-white/50 mt-1.5">Masukkan password admin yang tersimpan di server database.</p>
+        </div>
+
+        <form id="loginForm" class="space-y-3.5">
+          <div>
+            <label for="adminPwdInput" class="block text-[11px] uppercase tracking-[0.16em] text-white/55 mb-1.5">Password Admin</label>
+            <div class="flex gap-2">
+              <input
+                id="adminPwdInput"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Masukkan password..."
+                class="glass-input flex-1 h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
+              />
+              <button id="toggleLoginPwdBtn" type="button" class="w-12 h-12 rounded-2xl liquid-pill flex items-center justify-center text-white/70 hover:text-white transition">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <button id="loginSubmitBtn" type="submit" class="btn-white w-full h-12 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span id="loginBtnText">Masuk</span>
+          </button>
+        </form>
+
+        <div id="loginError" class="hidden text-xs px-3.5 py-2.5 rounded-xl bg-black/60 border border-white/20 text-white/85"></div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD VIEW -->
+    <section id="dashboardView" class="hidden space-y-6 fade-in">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">Kelola Kode Redeem &amp; Role</h1>
+        <p class="text-sm text-white/55 mt-1">Buat kode berawalan <code class="font-mono text-white/85">zam-</code>, atur durasi atau permanen, dan tambahkan role baru.</p>
+      </div>
+
+      <!-- Create Redeem Code Card -->
+      <div class="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          Buat Kode Redeem Baru
+        </h2>
+        <form id="createCodeForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="codeSuffixInput" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Kode Redeem (Prefix zam-)</label>
+              <div class="flex gap-2">
+                <input
+                  id="codeSuffixInput"
+                  type="text"
+                  placeholder="zam-VIP2026"
+                  class="glass-input flex-1 h-11 px-3.5 rounded-xl text-xs font-mono text-white placeholder:text-white/30"
+                />
+                <button id="genCodeBtn" type="button" class="liquid-pill px-3 rounded-xl text-xs text-white/80 hover:text-white transition shrink-0">Acak</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="codeRoleSelect" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Pilih Role</label>
+              <select id="codeRoleSelect" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs text-white bg-black">
+                <option value="gratis">Gratis (3x / hari)</option>
+                <option value="premium_trial" selected>Premium Trial (Unlimited Trial)</option>
+                <option value="premium">Premium (Unlimited)</option>
+                <option value="admin">Admin (Membuka Semua)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label for="durationTypeSelect" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Masa Aktif</label>
+              <select id="durationTypeSelect" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs text-white bg-black">
+                <option value="permanent">Permanen</option>
+                <option value="60">1 Jam</option>
+                <option value="360">6 Jam</option>
+                <option value="1440" selected>1 Hari (24 Jam)</option>
+                <option value="4320">3 Hari</option>
+                <option value="10080">7 Hari</option>
+                <option value="43200">30 Hari</option>
+                <option value="custom">Custom (Menit)</option>
+              </select>
+            </div>
+            <div id="customMinutesWrap" class="hidden">
+              <label for="customMinutesInput" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Durasi Custom (Menit)</label>
+              <input id="customMinutesInput" type="number" min="1" value="120" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs font-mono text-white" />
+            </div>
+            <div>
+              <label for="maxUsesInput" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Maks. Pemakaian</label>
+              <input id="maxUsesInput" type="number" min="1" value="1" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs font-mono text-white" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="codeLimitSelect" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Limit Bypass Kode</label>
+              <select id="codeLimitSelect" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs text-white bg-black">
+                <option value="role" selected>Ikuti Role</option>
+                <option value="unlimited">Unlimited</option>
+                <option value="5">5 Limit / hari</option>
+                <option value="10">10 Limit / hari</option>
+                <option value="20">20 Limit / hari</option>
+                <option value="custom">Custom Limit</option>
+              </select>
+            </div>
+            <div id="customLimitWrap" class="hidden">
+              <label for="customLimitInput" class="block text-[11px] uppercase tracking-[0.14em] text-white/55 mb-1.5">Jumlah Limit Custom (/ hari)</label>
+              <input id="customLimitInput" type="number" min="1" value="5" class="glass-input w-full h-11 px-3.5 rounded-xl text-xs font-mono text-white" />
+            </div>
+          </div>
+
+          <button id="createCodeBtn" type="submit" class="btn-white px-5 py-3 rounded-2xl text-xs font-semibold flex items-center gap-2">
+            <i data-lucide="ticket" class="w-4 h-4"></i>
+            Buat Kode
+          </button>
+        </form>
+        <div id="createCodeFeedback" class="hidden text-xs px-3.5 py-2.5 rounded-xl border border-white/25 bg-white/10 text-white"></div>
+      </div>
+
+      <!-- Active Codes List -->
+      <div class="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+            <i data-lucide="list" class="w-4 h-4"></i>
+            Daftar Kode Redeem
+          </h2>
+          <button id="refreshAllBtn" type="button" class="liquid-pill px-3 py-1.5 rounded-xl text-[11px] text-white/80 hover:text-white transition flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+            Muat Ulang
+          </button>
+        </div>
+        <div id="codesList" class="space-y-2.5 text-xs text-white/60">Memuat data...</div>
+      </div>
+
+      <!-- Custom Role Manager -->
+      <div class="liquid-glass rounded-3xl p-5 sm:p-6 space-y-4">
+        <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+          <i data-lucide="shield" class="w-4 h-4"></i>
+          Daftar &amp; Tambah Role
+        </h2>
+        <div id="rolesList" class="flex flex-wrap gap-2"></div>
+        <form id="addRoleForm" class="pt-3 border-t border-white/10 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <input id="newRoleName" type="text" placeholder="Nama role (mis. VIP)" class="glass-input h-11 px-3.5 rounded-xl text-xs text-white placeholder:text-white/30" />
+          <input id="newRoleLimit" type="number" min="1" value="10" placeholder="Limit/hari" class="glass-input h-11 px-3.5 rounded-xl text-xs font-mono text-white placeholder:text-white/30" />
+          <label class="liquid-pill h-11 px-3 rounded-xl flex items-center gap-2 text-xs text-white/80 cursor-pointer">
+            <input id="newRoleUnlimited" type="checkbox" class="accent-white" />
+            <span>Unlimited</span>
+          </label>
+          <button type="submit" class="btn-white h-11 px-4 rounded-xl text-xs font-semibold">Tambah Role</button>
+        </form>
+      </div>
+
+      <!-- Change Password Card -->
+      <div class="liquid-glass rounded-3xl p-5 sm:p-6 space-y-3">
+        <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+          Ubah Password Admin Redeem
+        </h2>
+        <form id="changePwdForm" class="flex flex-col sm:flex-row gap-2.5">
+          <input id="newAdminPwd" type="password" placeholder="Password baru..." class="glass-input flex-1 h-11 px-3.5 rounded-xl text-xs font-mono text-white placeholder:text-white/30" />
+          <button type="submit" class="liquid-pill h-11 px-5 rounded-xl text-xs font-medium text-white hover:border-white/30 transition">Simpan Password</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full glass border border-white/20 text-xs font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2">
+    <i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>
+    <span id="toastText">Berhasil</span>
+  </div>
+
+  <script>
+    let sbUrl = '';
+    let sbKey = '';
+    let sessionPwd = '';
+    let rolesCache = [];
+
+    const loginView = document.getElementById('loginView');
+    const dashboardView = document.getElementById('dashboardView');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const loginForm = document.getElementById('loginForm');
+    const adminPwdInput = document.getElementById('adminPwdInput');
+    const toggleLoginPwdBtn = document.getElementById('toggleLoginPwdBtn');
+    const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+    const loginBtnText = document.getElementById('loginBtnText');
+    const loginError = document.getElementById('loginError');
+
+    const codeSuffixInput = document.getElementById('codeSuffixInput');
+    const genCodeBtn = document.getElementById('genCodeBtn');
+    const codeRoleSelect = document.getElementById('codeRoleSelect');
+    const durationTypeSelect = document.getElementById('durationTypeSelect');
+    const customMinutesWrap = document.getElementById('customMinutesWrap');
+    const customMinutesInput = document.getElementById('customMinutesInput');
+    const maxUsesInput = document.getElementById('maxUsesInput');
+    const codeLimitSelect = document.getElementById('codeLimitSelect');
+    const customLimitWrap = document.getElementById('customLimitWrap');
+    const customLimitInput = document.getElementById('customLimitInput');
+    const createCodeForm = document.getElementById('createCodeForm');
+    const createCodeFeedback = document.getElementById('createCodeFeedback');
+
+    const refreshAllBtn = document.getElementById('refreshAllBtn');
+    const codesList = document.getElementById('codesList');
+    const rolesList = document.getElementById('rolesList');
+    const addRoleForm = document.getElementById('addRoleForm');
+    const newRoleName = document.getElementById('newRoleName');
+    const newRoleLimit = document.getElementById('newRoleLimit');
+    const newRoleUnlimited = document.getElementById('newRoleUnlimited');
+    const changePwdForm = document.getElementById('changePwdForm');
+    const newAdminPwd = document.getElementById('newAdminPwd');
+
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+        toast.classList.remove('opacity-100');
+      }, 2200);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function cleanSupabaseUrl(u) {
+      return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
+    function sbHeaders(extra = {}) {
+      const h = { 'apikey': sbKey, 'Content-Type': 'application/json', ...extra };
+      if (String(sbKey || '').startsWith('eyJ')) h['Authorization'] = `Bearer ${sbKey}`;
+      return h;
+    }
+
+    async function callRpc(name, bodyObj) {
+      const res = await fetch(`${sbUrl}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: sbHeaders(),
+        body: JSON.stringify(bodyObj)
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch (e) {}
+      return { ok: res.ok, status: res.status, data: json, raw: text };
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch('/config.json', { cache: 'no-store' });
+        if (res.ok) {
+          const cfg = await res.json();
+          if (cfg.supabaseUrl) sbUrl = cleanSupabaseUrl(cfg.supabaseUrl);
+          if (cfg.supabaseAnonKey) sbKey = String(cfg.supabaseAnonKey).trim();
+        }
+      } catch (e) {}
+      if (!sbUrl || !sbKey) {
+        try {
+          sbUrl = cleanSupabaseUrl(localStorage.getItem('bypasszamz_sb_url') || '');
+          sbKey = String(localStorage.getItem('bypasszamz_sb_anon_key') || '').trim();
+        } catch (e) {}
+      }
+    }
+
+    function generateRandomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = 'zam-';
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      codeSuffixInput.value = out;
+    }
+
+    function formatDuration(mins, isPerm) {
+      if (isPerm) return 'Permanen';
+      const m = Number(mins) || 0;
+      if (m >= 1440 && m % 1440 === 0) return `${m / 1440} hari`;
+      if (m >= 60 && m % 60 === 0) return `${m / 60} jam`;
+      return `${m} mnt`;
+    }
+
+    async function loadDashboardData() {
+      // Load roles
+      const rr = await callRpc('public_get_roles', {});
+      if (rr.ok && Array.isArray(rr.data)) {
+        rolesCache = rr.data;
+        renderRoles();
+      }
+      // Load codes
+      const cr = await callRpc('admin_list_codes', { p_password: sessionPwd });
+      if (!cr.ok) {
+        codesList.innerHTML = `<div class="text-white/70">Gagal memuat kode (HTTP ${cr.status}).</div>`;
+        return;
+      }
+      renderCodes(Array.isArray(cr.data) ? cr.data : []);
+    }
+
+    function renderRoles() {
+      const builtIn = ['gratis', 'premium', 'premium_trial', 'admin'];
+      rolesList.innerHTML = rolesCache.map(r => {
+        const label = r.is_unlimited ? 'Unlimited' : `${r.daily_limit}x/hari`;
+        const isBase = builtIn.includes(r.slug);
+        return `
+          <div class="liquid-pill px-3 py-1.5 rounded-full text-[11px] flex items-center gap-2">
+            <span class="font-medium text-white">${escapeHtml(r.name)}</span>
+            <span class="font-mono text-white/50">${escapeHtml(label)}</span>
+            ${!isBase ? `<button type="button" data-del-role="${escapeHtml(r.slug)}" class="del-role-btn text-white/45 hover:text-white"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      codeRoleSelect.innerHTML = rolesCache.map(r => {
+        const desc = r.is_unlimited ? 'Unlimited' : `${r.daily_limit}x / hari`;
+        return `<option value="${escapeHtml(r.slug)}">${escapeHtml(r.name)} (${desc})</option>`;
+      }).join('');
+
+      rolesList.querySelectorAll('.del-role-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const r = await callRpc('admin_delete_role', { p_password: sessionPwd, p_slug: btn.dataset.delRole });
+          if (r.ok && r.data?.ok) {
+            showToast('Role dihapus');
+            loadDashboardData();
+          } else {
+            showToast(r.data?.message || 'Gagal menghapus role');
+          }
+        });
+      });
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderCodes(rows) {
+      if (!rows.length) {
+        codesList.innerHTML = '<div class="text-white/45 py-4 text-center">Belum ada kode redeem yang dibuat.</div>';
+        return;
+      }
+      codesList.innerHTML = rows.map(c => {
+        const exhausted = Number(c.used_count) >= Number(c.max_uses);
+        return `
+          <div class="liquid-pill rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-sm font-semibold text-white">${escapeHtml(c.code)}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/85">${escapeHtml(c.role_name || c.role)}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${exhausted ? 'bg-white/5 text-white/40' : 'bg-white text-black font-semibold'}">${exhausted ? 'Habis' : 'Aktif'}</span>
+              </div>
+              <div class="text-[11px] text-white/45 mt-1 font-mono">
+                Limit: ${c.custom_is_unlimited === true ? 'Unlimited' : (c.custom_daily_limit ? `${c.custom_daily_limit}x/hari` : 'Ikuti role')} • Durasi: ${formatDuration(c.duration_minutes, c.is_permanent)} • Pakai: ${c.used_count}/${c.max_uses}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-copy-code="${escapeHtml(c.code)}" class="copy-code-btn liquid-pill px-3 py-1.5 rounded-xl text-[11px] text-white/80 hover:text-white transition">Salin</button>
+              <button type="button" data-del-code="${escapeHtml(c.code)}" class="del-code-btn liquid-pill px-3 py-1.5 rounded-xl text-[11px] text-white/55 hover:text-white transition">Hapus</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      codesList.querySelectorAll('.copy-code-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const txt = btn.dataset.copyCode;
+          if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Kode disalin'));
+        });
+      });
+      codesList.querySelectorAll('.del-code-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const r = await callRpc('admin_delete_code', { p_password: sessionPwd, p_code: btn.dataset.delCode });
+          if (r.ok && r.data?.ok) {
+            showToast('Kode dihapus');
+            loadDashboardData();
+          } else {
+            showToast(r.data?.message || 'Gagal menghapus kode');
+          }
+        });
+      });
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pwd = adminPwdInput.value;
+      if (!pwd) return;
+      loginError.classList.add('hidden');
+      loginSubmitBtn.disabled = true;
+      loginBtnText.textContent = 'Memverifikasi...';
+
+      if (!sbUrl || !sbKey) await loadConfig();
+      if (!sbUrl || !sbKey) {
+        loginError.classList.remove('hidden');
+        loginError.textContent = 'Koneksi Supabase belum ditemukan di config.json.';
+        loginSubmitBtn.disabled = false;
+        loginBtnText.textContent = 'Masuk';
+        return;
+      }
+
+      try {
+        const res = await callRpc('verify_redem_admin', { p_password: pwd });
+        if (!res.ok) {
+          loginError.classList.remove('hidden');
+          loginError.textContent = `Gagal verifikasi (HTTP ${res.status}). Pastikan file supabase-redem.sql sudah dijalankan di Supabase.`;
+          return;
+        }
+        if (res.data === true) {
+          sessionPwd = pwd;
+          adminPwdInput.value = '';
+          loginView.classList.add('hidden');
+          dashboardView.classList.remove('hidden');
+          logoutBtn.classList.remove('hidden');
+          generateRandomCode();
+          loadDashboardData();
+        } else {
+          loginError.classList.remove('hidden');
+          loginError.textContent = 'Password salah.';
+        }
+      } catch (err) {
+        loginError.classList.remove('hidden');
+        loginError.textContent = 'Gagal terhubung ke server database.';
+      } finally {
+        loginSubmitBtn.disabled = false;
+        loginBtnText.textContent = 'Masuk';
+      }
+    });
+
+    toggleLoginPwdBtn.addEventListener('click', () => {
+      const isPwd = adminPwdInput.type === 'password';
+      adminPwdInput.type = isPwd ? 'text' : 'password';
+      toggleLoginPwdBtn.innerHTML = isPwd ? '<i data-lucide="eye-off" class="w-4 h-4"></i>' : '<i data-lucide="eye" class="w-4 h-4"></i>';
+      if (window.lucide) window.lucide.createIcons();
+    });
+
+    logoutBtn.addEventListener('click', () => {
+      sessionPwd = '';
+      dashboardView.classList.add('hidden');
+      logoutBtn.classList.add('hidden');
+      loginView.classList.remove('hidden');
+    });
+
+    genCodeBtn.addEventListener('click', generateRandomCode);
+
+    durationTypeSelect.addEventListener('change', () => {
+      customMinutesWrap.classList.toggle('hidden', durationTypeSelect.value !== 'custom');
+    });
+
+    codeLimitSelect.addEventListener('change', () => {
+      customLimitWrap.classList.toggle('hidden', codeLimitSelect.value !== 'custom');
+    });
+
+    createCodeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      let code = codeSuffixInput.value.trim();
+      if (!code.toLowerCase().startsWith('zam-')) code = 'zam-' + code;
+      const roleSlug = codeRoleSelect.value;
+      const durVal = durationTypeSelect.value;
+      const isPerm = durVal === 'permanent';
+      const durMins = isPerm ? 0 : (durVal === 'custom' ? Math.max(1, Number(customMinutesInput.value) || 60) : Number(durVal));
+      const maxUses = Math.max(1, Number(maxUsesInput.value) || 1);
+
+      const limVal = codeLimitSelect.value;
+      let customDailyLimit = null;
+      let customIsUnlimited = null;
+      if (limVal === 'unlimited') {
+        customIsUnlimited = true;
+      } else if (limVal === 'custom') {
+        customIsUnlimited = false;
+        customDailyLimit = Math.max(1, Number(customLimitInput.value) || 5);
+      } else if (limVal !== 'role') {
+        customIsUnlimited = false;
+        customDailyLimit = Math.max(1, Number(limVal) || 5);
+      }
+
+      const res = await callRpc('admin_create_code', {
+        p_password: sessionPwd,
+        p_code: code,
+        p_role: roleSlug,
+        p_duration_minutes: durMins,
+        p_is_permanent: isPerm,
+        p_max_uses: maxUses,
+        p_custom_daily_limit: customDailyLimit,
+        p_custom_is_unlimited: customIsUnlimited
+      });
+
+      createCodeFeedback.classList.remove('hidden');
+      if (res.ok && res.data?.ok) {
+        createCodeFeedback.textContent = `Kode ${res.data.code} berhasil dibuat!`;
+        showToast('Kode dibuat!');
+        generateRandomCode();
+        loadDashboardData();
+      } else {
+        createCodeFeedback.textContent = res.data?.message || `Gagal membuat kode (HTTP ${res.status}).`;
+      }
+    });
+
+    addRoleForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = newRoleName.value.trim();
+      if (!name) return;
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const isUnl = newRoleUnlimited.checked;
+      const lim = isUnl ? 0 : Math.max(1, Number(newRoleLimit.value) || 3);
+
+      const res = await callRpc('admin_add_role', {
+        p_password: sessionPwd,
+        p_slug: slug,
+        p_name: name,
+        p_daily_limit: lim,
+        p_is_unlimited: isUnl
+      });
+      if (res.ok && res.data?.ok) {
+        newRoleName.value = '';
+        showToast('Role ditambahkan');
+        loadDashboardData();
+      } else {
+        showToast(res.data?.message || 'Gagal menambah role');
+      }
+    });
+
+    changePwdForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const np = newAdminPwd.value.trim();
+      if (!np || np.length < 4) {
+        showToast('Password minimal 4 karakter');
+        return;
+      }
+      const res = await callRpc('admin_change_password', {
+        p_old_password: sessionPwd,
+        p_new_password: np
+      });
+      if (res.ok && res.data?.ok) {
+        sessionPwd = np;
+        newAdminPwd.value = '';
+        showToast('Password admin berhasil diubah');
+      } else {
+        showToast(res.data?.message || 'Gagal mengubah password');
+      }
+    });
+
+    refreshAllBtn.addEventListener('click', loadDashboardData);
+
+    loadConfig();
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
