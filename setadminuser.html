@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Database User — /setadminuser | bypasszamz</title>
+  <link rel="preconnect" href="https://fonts.cdnfonts.com" />
+  <link href="https://fonts.cdnfonts.com/css/made-evolve-sans" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #050506;
+      color: #ffffff;
+      font-family: 'MADE Evolve Sans', sans-serif;
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+    .lg-card {
+      background: linear-gradient(155deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.08) 55%, rgba(255,255,255,0.14) 100%);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      border: 1px solid rgba(255,255,255,0.34);
+      box-shadow: 0 22px 54px rgba(0,0,0,0.62), inset 0 1.5px 0 rgba(255,255,255,0.58), inset 0 -1px 0 rgba(255,255,255,0.16);
+    }
+    .lg-soft {
+      background: linear-gradient(145deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0.05) 100%);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid rgba(255,255,255,0.24);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.36);
+    }
+    .lg-input {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.26);
+      color: #ffffff;
+      outline: none;
+    }
+    .lg-input:focus {
+      border-color: rgba(255,255,255,0.75);
+      background: rgba(255,255,255,0.13);
+      box-shadow: 0 0 0 3px rgba(255,255,255,0.14);
+    }
+    .lg-input::placeholder { color: rgba(255,255,255,0.55); }
+    .btn-white {
+      background: linear-gradient(180deg, #ffffff 0%, #eaeaea 100%);
+      color: #09090b;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(255,255,255,0.22), inset 0 1px 0 #fff;
+      transition: transform 0.16s ease, opacity 0.16s ease;
+    }
+    .btn-white:hover { transform: translateY(-1px); opacity: 0.96; }
+    .btn-white:active { transform: scale(0.98); }
+    select.lg-input option { background: #111114; color: #fff; }
+  </style>
+</head>
+<body class="p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto">
+    <!-- Top Bar -->
+    <header class="lg-card rounded-2xl px-4 sm:px-6 h-16 flex items-center justify-between gap-3 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-white text-black flex items-center justify-center">
+          <i data-lucide="users" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="text-sm font-bold tracking-wide text-white">/setadminuser</div>
+          <div class="text-[11px] text-white/70">Database User &amp; Profil bypasszamz</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="/setadminredem.html" class="lg-soft px-3 py-1.5 rounded-xl text-xs font-medium text-white hover:bg-white/15 transition">Redeem</a>
+        <a href="/" class="lg-soft px-3 py-1.5 rounded-xl text-xs font-medium text-white hover:bg-white/15 transition">Beranda</a>
+        <button id="logoutAdminBtn" type="button" class="hidden lg-soft px-3 py-1.5 rounded-xl text-xs font-medium text-white hover:bg-white/15 transition">Keluar</button>
+      </div>
+    </header>
+
+    <!-- Login Card -->
+    <section id="loginSection" class="max-w-md mx-auto lg-card rounded-3xl p-6 sm:p-8 mt-10">
+      <div class="text-center mb-6">
+        <div class="w-14 h-14 mx-auto rounded-full bg-white/15 border border-white/35 flex items-center justify-center mb-4">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-xl font-bold text-white">Masuk Admin User</h1>
+        <p class="text-xs text-white/70 mt-1">Gunakan password admin yang sama dengan panel redeem (diverifikasi di Supabase).</p>
+      </div>
+      <form id="adminLoginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-white/90 mb-1.5">Password Admin</label>
+          <input id="adminPasswordInput" type="password" required placeholder="Masukkan password admin..." class="lg-input w-full h-11 px-4 rounded-xl text-sm" />
+        </div>
+        <button id="adminLoginBtn" type="submit" class="btn-white w-full h-11 rounded-xl text-sm flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Buka Database User</span>
+        </button>
+        <div id="loginError" class="hidden text-xs text-white bg-red-500/20 border border-red-300/40 rounded-xl px-3.5 py-2.5"></div>
+      </form>
+    </section>
+
+    <!-- Dashboard -->
+    <section id="dashboardSection" class="hidden space-y-5">
+      <!-- Stats -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="lg-card rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-white/65">Total User</div>
+          <div id="statTotal" class="text-2xl font-bold text-white mt-1">0</div>
+        </div>
+        <div class="lg-card rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-white/65">Premium / Trial</div>
+          <div id="statPremium" class="text-2xl font-bold text-white mt-1">0</div>
+        </div>
+        <div class="lg-card rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-white/65">Admin</div>
+          <div id="statAdmin" class="text-2xl font-bold text-white mt-1">0</div>
+        </div>
+        <div class="lg-card rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-white/65">Aktif</div>
+          <div id="statActive" class="text-2xl font-bold text-white mt-1">0</div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="lg-card rounded-2xl p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-white/60 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="searchUserInput" type="text" placeholder="Cari username, nama, atau email..." class="lg-input w-full h-10 pl-10 pr-4 rounded-xl text-sm" />
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="filterRoleSelect" class="lg-input h-10 px-3 rounded-xl text-xs font-medium">
+            <option value="all">Semua Role</option>
+            <option value="gratis">Gratis</option>
+            <option value="premium">Premium</option>
+            <option value="premium_trial">Premium Trial</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button id="refreshUsersBtn" type="button" class="btn-white h-10 px-4 rounded-xl text-xs flex items-center gap-1.5 shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Status banner -->
+      <div id="dashStatus" class="hidden lg-soft rounded-xl px-4 py-2.5 text-xs text-white"></div>
+
+      <!-- Users List -->
+      <div id="usersContainer" class="space-y-3"></div>
+    </section>
+  </div>
+
+  <script>
+    const FALLBACK_SB_URL = 'https://vwbbhxuyleesjtpezxet.supabase.co';
+    const FALLBACK_SB_KEY = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+
+    let sbUrl = FALLBACK_SB_URL;
+    let sbKey = FALLBACK_SB_KEY;
+    let adminPass = '';
+    let allUsers = [];
+
+    function cleanUrl(u) {
+      return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
+    function sbHeaders(extra = {}) {
+      const h = { 'apikey': sbKey, 'Content-Type': 'application/json', ...extra };
+      if (String(sbKey || '').startsWith('eyJ')) h['Authorization'] = `Bearer ${sbKey}`;
+      return h;
+    }
+
+    async function loadCfg() {
+      try {
+        const res = await fetch('./config.json', { cache: 'no-store' });
+        if (res.ok) {
+          const cfg = await res.json();
+          if (cfg.supabaseUrl) sbUrl = cleanUrl(cfg.supabaseUrl);
+          if (cfg.supabaseKey) sbKey = String(cfg.supabaseKey).trim();
+        }
+      } catch (e) {}
+    }
+
+    async function rpc(fn, body = {}) {
+      const res = await fetch(`${cleanUrl(sbUrl)}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: sbHeaders(),
+        body: JSON.stringify(body)
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+      if (!res.ok) {
+        const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return '-';
+      try {
+        return new Date(iso).toLocaleString('id-ID', {
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch (e) { return iso; }
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[m]));
+    }
+
+    function setDashStatus(msg, isError = false) {
+      const el = document.getElementById('dashStatus');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      el.textContent = msg;
+      el.style.borderColor = isError ? 'rgba(252,165,165,0.55)' : 'rgba(255,255,255,0.34)';
+    }
+
+    function renderUsers() {
+      const q = (document.getElementById('searchUserInput').value || '').trim().toLowerCase();
+      const rf = document.getElementById('filterRoleSelect').value;
+
+      document.getElementById('statTotal').textContent = allUsers.length;
+      document.getElementById('statPremium').textContent = allUsers.filter(u => u.role === 'premium' || u.role === 'premium_trial').length;
+      document.getElementById('statAdmin').textContent = allUsers.filter(u => u.role === 'admin').length;
+      document.getElementById('statActive').textContent = allUsers.filter(u => u.is_active !== false).length;
+
+      const filtered = allUsers.filter(u => {
+        if (rf !== 'all' && u.role !== rf) return false;
+        if (!q) return true;
+        return (
+          String(u.username || '').toLowerCase().includes(q) ||
+          String(u.display_name || '').toLowerCase().includes(q) ||
+          String(u.email || '').toLowerCase().includes(q)
+        );
+      });
+
+      const box = document.getElementById('usersContainer');
+      if (!filtered.length) {
+        box.innerHTML = `<div class="lg-card rounded-2xl p-8 text-center text-sm text-white/70">Belum ada user yang cocok.</div>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(u => {
+        const avatarHtml = u.avatar_url
+          ? `<img src="${esc(u.avatar_url)}" alt="${esc(u.username)}" class="w-12 h-12 rounded-full object-cover border-2 border-white/55 shrink-0" />`
+          : `<div class="w-12 h-12 rounded-full bg-white/15 border-2 border-white/35 flex items-center justify-center text-sm font-bold text-white shrink-0">${esc((u.display_name || u.username || '?').slice(0,2).toUpperCase())}</div>`;
+        const active = u.is_active !== false;
+        return `
+          <div class="lg-card rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5 min-w-0">
+              ${avatarHtml}
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-bold text-white truncate">${esc(u.display_name || u.username)}</span>
+                  <span class="text-xs text-white/70">@${esc(u.username)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${active ? 'bg-white/15 border-white/40 text-white' : 'bg-red-500/20 border-red-300/40 text-red-100'}">
+                    ${active ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+                <div class="text-xs text-white/70 mt-0.5 truncate">${esc(u.email || 'Tanpa email')}</div>
+                <div class="text-[11px] text-white/55 mt-1">
+                  Daftar: ${esc(fmtDate(u.created_at))} · Login terakhir: ${esc(fmtDate(u.last_login_at))}
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap md:justify-end">
+              <select data-role-user="${esc(u.id)}" class="lg-input h-9 px-2.5 rounded-xl text-xs font-medium">
+                <option value="gratis" ${u.role === 'gratis' ? 'selected' : ''}>Gratis</option>
+                <option value="premium" ${u.role === 'premium' ? 'selected' : ''}>Premium</option>
+                <option value="premium_trial" ${u.role === 'premium_trial' ? 'selected' : ''}>Premium Trial</option>
+                <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+              </select>
+              <button data-toggle-user="${esc(u.id)}" data-next-active="${active ? 'false' : 'true'}" type="button" class="lg-soft h-9 px-3 rounded-xl text-xs font-medium text-white hover:bg-white/20 transition">
+                ${active ? 'Nonaktifkan' : 'Aktifkan'}
+              </button>
+              <button data-delete-user="${esc(u.id)}" data-username="${esc(u.username)}" type="button" class="lg-soft h-9 px-3 rounded-xl text-xs font-medium text-red-200 hover:bg-red-500/25 transition">
+                Hapus
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function loadUsers() {
+      setDashStatus('Memuat database user...');
+      try {
+        const res = await rpc('admin_list_users', { p_password: adminPass });
+        allUsers = Array.isArray(res) ? res : [];
+        setDashStatus('');
+        renderUsers();
+      } catch (err) {
+        setDashStatus(`Gagal memuat user: ${err.message}. Pastikan supabase-users.sql sudah dijalankan di Supabase.`, true);
+      }
+    }
+
+    document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      const pw = document.getElementById('adminPasswordInput').value;
+      const btn = document.getElementById('adminLoginBtn');
+      btn.disabled = true;
+      try {
+        const ok = await rpc('verify_redem_admin', { p_password: pw });
+        if (!ok) throw new Error('Password admin salah.');
+        adminPass = pw;
+        document.getElementById('loginSection').classList.add('hidden');
+        document.getElementById('dashboardSection').classList.remove('hidden');
+        document.getElementById('logoutAdminBtn').classList.remove('hidden');
+        await loadUsers();
+      } catch (err) {
+        errEl.textContent = err.message || 'Gagal masuk admin.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('logoutAdminBtn').addEventListener('click', () => {
+      adminPass = '';
+      allUsers = [];
+      document.getElementById('adminPasswordInput').value = '';
+      document.getElementById('dashboardSection').classList.add('hidden');
+      document.getElementById('loginSection').classList.remove('hidden');
+      document.getElementById('logoutAdminBtn').classList.add('hidden');
+    });
+
+    document.getElementById('refreshUsersBtn').addEventListener('click', loadUsers);
+    document.getElementById('searchUserInput').addEventListener('input', renderUsers);
+    document.getElementById('filterRoleSelect').addEventListener('change', renderUsers);
+
+    document.getElementById('usersContainer').addEventListener('change', async (e) => {
+      const sel = e.target.closest('select[data-role-user]');
+      if (!sel) return;
+      const uid = sel.dataset.roleUser;
+      const role = sel.value;
+      try {
+        await rpc('admin_update_user_role', { p_password: adminPass, p_user_id: uid, p_role: role });
+        const target = allUsers.find(u => u.id === uid);
+        if (target) target.role = role;
+        setDashStatus(`Role berhasil diubah ke ${role}.`);
+        renderUsers();
+      } catch (err) {
+        setDashStatus(`Gagal ubah role: ${err.message}`, true);
+      }
+    });
+
+    document.getElementById('usersContainer').addEventListener('click', async (e) => {
+      const toggleBtn = e.target.closest('button[data-toggle-user]');
+      if (toggleBtn) {
+        const uid = toggleBtn.dataset.toggleUser;
+        const nextActive = toggleBtn.dataset.nextActive === 'true';
+        try {
+          await rpc('admin_toggle_user_active', { p_password: adminPass, p_user_id: uid, p_is_active: nextActive });
+          const target = allUsers.find(u => u.id === uid);
+          if (target) target.is_active = nextActive;
+          setDashStatus(nextActive ? 'User diaktifkan.' : 'User dinonaktifkan.');
+          renderUsers();
+        } catch (err) {
+          setDashStatus(`Gagal ubah status: ${err.message}`, true);
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest('button[data-delete-user]');
+      if (delBtn) {
+        const uid = delBtn.dataset.deleteUser;
+        const uname = delBtn.dataset.username;
+        if (!confirm(`Hapus akun @${uname}?`)) return;
+        try {
+          await rpc('admin_delete_user', { p_password: adminPass, p_user_id: uid });
+          allUsers = allUsers.filter(u => u.id !== uid);
+          setDashStatus(`Akun @${uname} dihapus.`);
+          renderUsers();
+        } catch (err) {
+          setDashStatus(`Gagal hapus user: ${err.message}`, true);
+        }
+      }
+    });
+
+    loadCfg().then(() => { if (window.lucide) lucide.createIcons(); });
+  </script>
+</body>
+</html>
