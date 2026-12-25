@@ -1910,12 +1910,14 @@ function saveLocalUsers(list) {
 }
 
 async function supabaseRpcUser(fnName, body) {
-  const cfg = await getPublicSupabaseConfig();
-  const base = cleanSupabaseUrl(cfg.url);
-  if (!base || !cfg.key) throw new Error('NO_SB');
-  const res = await fetch(`${base}/rest/v1/rpc/${fnName}`, {
+  const url = cleanSupabaseUrl(
+    (typeof runtimeSupabaseUrl === 'string' && runtimeSupabaseUrl) || 'https://vwbbhxuyleesjtpezxet.supabase.co'
+  );
+  const key = (typeof runtimeSupabaseKey === 'string' && runtimeSupabaseKey) || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+  if (!url || !key) throw new Error('Konfigurasi Supabase belum tersedia.');
+  const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
     method: 'POST',
-    headers: supabaseHeaders(cfg.key, { 'Content-Type': 'application/json' }),
+    headers: supabaseHeaders(key, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body)
   });
   const text = await res.text();
