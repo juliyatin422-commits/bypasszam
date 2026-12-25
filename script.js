@@ -420,7 +420,8 @@ function setupRedeemAndIntroListeners() {
         });
 
         if (!res.ok) {
-          showRedeemMsg(`Gagal memeriksa kode (HTTP ${res.status}).`, false);
+          const errTxt = await res.text().catch(() => '');
+          showRedeemMsg(`Gagal memeriksa kode (HTTP ${res.status}): ${errTxt.slice(0, 120)}`, false);
           return;
         }
 
@@ -460,7 +461,7 @@ function setupRedeemAndIntroListeners() {
           showToast(`Role berubah: ${newRole.roleName}`);
         }
       } catch (err) {
-        showRedeemMsg('Tidak dapat terhubung ke server redeem.', false);
+        showRedeemMsg(`Gagal terhubung: ${err?.message || 'cek koneksi atau cache browser'}.`, false);
       } finally {
         if (redeemSubmitBtn) redeemSubmitBtn.disabled = false;
         if (redeemBtnText) redeemBtnText.textContent = 'Redeem';
@@ -523,10 +524,10 @@ async function loadRuntimeApiKey() {
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
       }
-      if (cfg && typeof cfg.supabaseUrl === 'string') {
+      if (cfg && typeof cfg.supabaseUrl === 'string' && cfg.supabaseUrl.trim()) {
         runtimeSupabaseUrl = cleanSupabaseUrl(cfg.supabaseUrl);
       }
-      if (cfg && typeof cfg.supabaseAnonKey === 'string') {
+      if (cfg && typeof cfg.supabaseAnonKey === 'string' && cfg.supabaseAnonKey.trim()) {
         runtimeSupabaseKey = cfg.supabaseAnonKey.trim();
       }
     }
