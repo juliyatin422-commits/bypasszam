@@ -23,7 +23,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body class="relative theme-glass">
   <!-- Background -->
@@ -430,18 +430,26 @@
           </button>
         </div>
 
-        <!-- Quick Emoji Bar -->
-        <div id="chatEmojiBar" class="hidden px-4 py-2 border-t border-white/15 bg-white/5 flex items-center gap-2 overflow-x-auto">
-          <button type="button" data-emoji="😂" class="text-lg hover:scale-125 transition">😂</button>
-          <button type="button" data-emoji="🔥" class="text-lg hover:scale-125 transition">🔥</button>
-          <button type="button" data-emoji="❤️" class="text-lg hover:scale-125 transition">❤️</button>
-          <button type="button" data-emoji="✨" class="text-lg hover:scale-125 transition">✨</button>
-          <button type="button" data-emoji="👍" class="text-lg hover:scale-125 transition">👍</button>
-          <button type="button" data-emoji="😎" class="text-lg hover:scale-125 transition">😎</button>
-          <button type="button" data-emoji="🎉" class="text-lg hover:scale-125 transition">🎉</button>
-          <button type="button" data-emoji="🚀" class="text-lg hover:scale-125 transition">🚀</button>
-          <button type="button" data-emoji="👋" class="text-lg hover:scale-125 transition">👋</button>
-          <button type="button" data-emoji="👑" class="text-lg hover:scale-125 transition">👑</button>
+        <!-- WA Sticker Picker Panel (Stiker Global Admin + Stiker Saya) -->
+        <div id="chatStickerPanel" class="hidden border-t border-white/20 bg-black/55 backdrop-blur-2xl p-3 space-y-2.5">
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 min-w-0">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-white/60 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="stickerSearchInput" type="text" placeholder="Cari stiker (cth: halah nyocot)..." class="auth-input w-full h-9 pl-8 pr-3 rounded-full text-xs text-white" />
+            </div>
+            <label title="Buat Stiker dari Foto" class="h-9 px-3 rounded-full bg-white text-black text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 hover:opacity-90">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Stiker</span>
+              <input id="customStickerInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 sticker-tabs">
+            <button type="button" data-stcat="global" class="st-tab active">Semua</button>
+            <button type="button" data-stcat="mine" class="st-tab">Stiker Saya</button>
+          </div>
+
+          <div id="stickerGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-56 overflow-y-auto pr-1"></div>
         </div>
 
         <!-- Voice Recording Live Bar -->
@@ -458,8 +466,8 @@
 
         <!-- Composer -->
         <form id="chatForm" class="p-3 sm:p-3.5 border-t border-white/15 bg-black/25 flex items-center gap-2">
-          <button id="chatEmojiToggleBtn" type="button" aria-label="Emoji" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0">
-            <i data-lucide="smile" class="w-4 h-4"></i>
+          <button id="chatStickerToggleBtn" type="button" aria-label="Stiker WA" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0">
+            <i data-lucide="sticker" class="w-4 h-4"></i>
           </button>
           <label aria-label="Kirim Gambar" class="w-9 h-9 rounded-full glass-soft flex items-center justify-center text-white hover:bg-white/20 shrink-0 cursor-pointer">
             <i data-lucide="image" class="w-4 h-4"></i>
@@ -674,6 +682,6 @@
     <img id="chatLightboxImg" src="" alt="Gambar" class="max-w-[94vw] max-h-[84vh] rounded-2xl border border-white/30 shadow-2xl object-contain" />
   </div>
 
-  <script src="script.js?v=16"></script>
+  <script src="script.js?v=17"></script>
 </body>
 </html>

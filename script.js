@@ -2464,10 +2464,13 @@ function renderChatMessages() {
          </div>`
       : '';
 
+    const isStickerMsg = !m.message && !m.audio_url && m.image_url && (m.image_url.startsWith('data:image/svg+xml') || m.image_url.includes('sticker.ly') || m.image_url.includes('stickerly') || m.image_url.includes('klipy.com') || m.image_url.includes('giphy.com') || m.image_url.startsWith('data:image/webp') || m.image_url.startsWith('data:image/png;base64,iVBOR') && m.image_url.length < 320000);
     const imgHtml = m.image_url
-      ? `<button type="button" data-zoom-img="${escapeChatHtml(m.image_url)}" class="block mt-2 rounded-2xl overflow-hidden border border-white/25 max-w-[260px]">
-           <img src="${escapeChatHtml(m.image_url)}" alt="Gambar" class="w-full h-auto block object-cover" loading="lazy" />
-         </button>`
+      ? (isStickerMsg
+          ? `<img src="${escapeChatHtml(m.image_url)}" alt="Stiker" class="chat-sticker-img" loading="lazy" />`
+          : `<button type="button" data-zoom-img="${escapeChatHtml(m.image_url)}" class="block mt-2 rounded-2xl overflow-hidden border border-white/25 max-w-[260px]">
+               <img src="${escapeChatHtml(m.image_url)}" alt="Gambar" class="w-full h-auto block object-cover" loading="lazy" />
+             </button>`)
       : '';
 
     const audioHtml = m.audio_url
@@ -2494,7 +2497,7 @@ function renderChatMessages() {
             <span class="chat-role-badge rbadge-${rSlug}">${crownPrefix}${rLabel}</span>
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
           </div>
-          <div class="chat-bubble bubble-${rSlug}">
+          <div class="chat-bubble bubble-${rSlug} ${isStickerMsg ? 'is-sticker' : ''}">
             ${replyHtml}
             ${textHtml}
             ${imgHtml}
@@ -2800,4 +2803,197 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', setupGlobalChatUI);
 } else {
   setupGlobalChatUI();
+}
+
+
+/* ==================== WA STICKER PICKER (STIKER GLOBAL ADMIN + STIKER SAYA) ==================== */
+const CUSTOM_STICKERS_KEY = 'bypasszamz_my_stickers_v1';
+var activeStickerCat = 'global';
+var globalStickersCache = [];
+var globalStickersLoaded = false;
+var stickerSearchTimer = null;
+
+function loadCustomStickers() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_STICKERS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) { return []; }
+}
+
+function saveCustomStickers(list) {
+  try {
+    localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(list.slice(-30)));
+  } catch (e) {}
+}
+
+async function fetchGlobalStickers(force = false) {
+  if (globalStickersLoaded && !force) return globalStickersCache;
+  try {
+    const url = (typeof runtimeSupabaseUrl !== 'undefined' && runtimeSupabaseUrl) || 'https://vwbbhxuyleesjtpezxet.supabase.co';
+    const key = (typeof runtimeSupabaseKey !== 'undefined' && runtimeSupabaseKey) || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+    const clean = String(url).trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    const headers = { 'apikey': key, 'Content-Type': 'application/json' };
+    if (String(key).startsWith('eyJ')) headers['Authorization'] = `Bearer ${key}`;
+    const res = await fetch(`${clean}/rest/v1/rpc/sticker_list_global`, {
+      method: 'POST',
+      headers,
+      body: '{}'
+    });
+    if (!res.ok) return globalStickersCache;
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      globalStickersCache = data;
+      globalStickersLoaded = true;
+    }
+  } catch (e) {}
+  return globalStickersCache;
+}
+
+async function sendWaStickerUrl(url) {
+  if (!url) return;
+  const prevImg = chatPendingImage;
+  chatPendingImage = url;
+  const prevInput = document.getElementById('chatInput');
+  const prevText = prevInput ? prevInput.value : '';
+  if (prevInput) prevInput.value = '';
+  document.getElementById('chatStickerPanel')?.classList.add('hidden');
+  await sendGlobalChatMessage('');
+  if (prevInput) prevInput.value = prevText;
+  chatPendingImage = prevImg || '';
+}
+
+async function renderStickerGrid(forceRefresh = false) {
+  const grid = document.getElementById('stickerGrid');
+  if (!grid) return;
+  const q = (document.getElementById('stickerSearchInput')?.value || '').trim().toLowerCase();
+
+  if (activeStickerCat === 'mine') {
+    const mine = loadCustomStickers().filter(s => !q || String(s.name || '').toLowerCase().includes(q));
+    if (!mine.length) {
+      grid.innerHTML = `<div class="col-span-full text-center text-[11px] text-white/65 py-6">Belum ada stiker pribadi. Klik <b>+ Stiker</b> untuk bikin dari foto!</div>`;
+      return;
+    }
+    grid.innerHTML = mine.map(s => `
+      <button type="button" data-send-sticker="${escapeChatHtml(s.url)}" class="sticker-tile" title="${escapeChatHtml(s.name || 'Stiker Saya')}">
+        <img src="${escapeChatHtml(s.url)}" alt="${escapeChatHtml(s.name || 'Stiker')}" loading="lazy" />
+      </button>
+    `).join('');
+    return;
+  }
+
+  if (!globalStickersLoaded || forceRefresh) {
+    grid.innerHTML = `<div class="col-span-full text-center text-[11px] text-white/70 py-5">Memuat stiker...</div>`;
+    await fetchGlobalStickers(forceRefresh);
+  }
+
+  const globals = globalStickersCache
+    .filter(s => !q || String(s.name || '').toLowerCase().includes(q))
+    .map(s => ({ url: s.image_url, name: s.name || 'Stiker' }));
+  const mine = loadCustomStickers()
+    .filter(s => !q || String(s.name || '').toLowerCase().includes(q))
+    .map(s => ({ url: s.url, name: s.name || 'Stiker Saya' }));
+  const items = [...globals, ...mine];
+
+  if (!items.length) {
+    grid.innerHTML = q
+      ? `<div class="col-span-full text-center text-[11px] text-white/70 py-5">Stiker "${escapeChatHtml(q)}" belum tersedia.</div>`
+      : `<div class="col-span-full text-center text-[11px] text-white/65 py-5">Belum ada stiker. Admin bisa menambah di <b>/setadminuser</b> atau klik <b>+ Stiker</b>.</div>`;
+    return;
+  }
+
+  grid.innerHTML = items.map(s => `
+    <button type="button" data-send-sticker="${escapeChatHtml(s.url)}" class="sticker-tile" title="${escapeChatHtml(s.name)}">
+      <img src="${escapeChatHtml(s.url)}" alt="${escapeChatHtml(s.name)}" loading="lazy" />
+    </button>
+  `).join('');
+}
+
+function setupWaStickerPicker() {
+  const toggleBtn = document.getElementById('chatStickerToggleBtn');
+  const panel = document.getElementById('chatStickerPanel');
+  const searchInp = document.getElementById('stickerSearchInput');
+  const customInp = document.getElementById('customStickerInput');
+
+  if (toggleBtn && panel) {
+    toggleBtn.addEventListener('click', () => {
+      const hidden = panel.classList.toggle('hidden');
+      if (!hidden) renderStickerGrid(true);
+    });
+  }
+
+  if (searchInp) {
+    searchInp.addEventListener('input', () => {
+      if (stickerSearchTimer) clearTimeout(stickerSearchTimer);
+      stickerSearchTimer = setTimeout(() => renderStickerGrid(false), 180);
+    });
+  }
+
+  if (panel) {
+    panel.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-stcat]');
+      if (tab) {
+        activeStickerCat = tab.dataset.stcat;
+        panel.querySelectorAll('.st-tab').forEach(b => b.classList.toggle('active', b === tab));
+        renderStickerGrid(false);
+        return;
+      }
+      const sendBtn = e.target.closest('[data-send-sticker]');
+      if (sendBtn) {
+        sendWaStickerUrl(sendBtn.dataset.sendSticker);
+      }
+    });
+  }
+
+  if (customInp) {
+    customInp.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 240;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, size, size);
+          const pad = 12;
+          const box = size - pad * 2;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(pad - 6, pad - 6, box + 12, box + 12, 28);
+          else ctx.rect(pad - 6, pad - 6, box + 12, box + 12);
+          ctx.fill();
+          ctx.save();
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(pad, pad, box, box, 22);
+          else ctx.rect(pad, pad, box, box);
+          ctx.clip();
+          const scale = Math.max(box / img.width, box / img.height);
+          const w = img.width * scale;
+          const h = img.height * scale;
+          ctx.drawImage(img, pad + (box - w) / 2, pad + (box - h) / 2, w, h);
+          ctx.restore();
+          const url = canvas.toDataURL('image/png');
+          const mine = loadCustomStickers();
+          mine.push({ id: 'my-' + Date.now(), name: file.name.replace(/\.[^.]+$/, ''), url });
+          saveCustomStickers(mine);
+          activeStickerCat = 'mine';
+          panel?.querySelectorAll('.st-tab').forEach(b => b.classList.toggle('active', b.dataset.stcat === 'mine'));
+          renderStickerGrid(false);
+          showToast('Stiker pribadi berhasil dibuat!');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupWaStickerPicker);
+} else {
+  setupWaStickerPicker();
 }
