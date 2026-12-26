@@ -2953,7 +2953,7 @@ function setupWaStickerPicker() {
         const img = new Image();
         img.onload = () => {
           const canvas = document.createElement('canvas');
-          const size = 240;
+          const size = 192;
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext('2d');
@@ -2975,7 +2975,8 @@ function setupWaStickerPicker() {
           const h = img.height * scale;
           ctx.drawImage(img, pad + (box - w) / 2, pad + (box - h) / 2, w, h);
           ctx.restore();
-          const url = canvas.toDataURL('image/png');
+          const webp = canvas.toDataURL('image/webp', 0.82);
+          const url = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
           const mine = loadCustomStickers();
           mine.push({ id: 'my-' + Date.now(), name: file.name.replace(/\.[^.]+$/, ''), url });
           saveCustomStickers(mine);
