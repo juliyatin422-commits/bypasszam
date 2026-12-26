@@ -967,3 +967,124 @@ body.theme-liquid .chat-shell {
 #viewChat #chatInput {
   height: 44px;
 }
+
+/* ==================== WA STICKER PICKER ==================== */
+.sticker-tabs { scrollbar-width: none; }
+.sticker-tabs::-webkit-scrollbar { display: none; }
+.st-tab {
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(255,255,255,0.10);
+  color: rgba(255,255,255,0.82);
+  border: 1px solid rgba(255,255,255,0.18);
+  cursor: pointer;
+}
+.st-tab.active {
+  background: #ffffff;
+  color: #09090b !important;
+  border-color: #ffffff;
+}
+.sticker-tile {
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.14);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.sticker-tile:hover {
+  transform: scale(1.06);
+  border-color: rgba(255,255,255,0.55);
+  background: rgba(255,255,255,0.14);
+}
+.sticker-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+/* Floating WA sticker bubble style (borderless!) */
+.chat-bubble.is-sticker {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  animation: none !important;
+}
+.chat-sticker-img {
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 8px 18px rgba(0,0,0,0.62));
+}
+
+/* ==================== TOOLS MENU STYLES ==================== */
+.fnav-center-btn.is-active {
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.45), 0 12px 30px rgba(255,255,255,0.35);
+  transform: translateY(-2px) scale(1.04);
+}
+.tool-card {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 18px;
+  padding: 13px;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  cursor: pointer;
+}
+.tool-card:hover {
+  background: rgba(255,255,255,0.13);
+  border-color: rgba(255,255,255,0.42);
+  transform: translateY(-1px);
+}
+.tool-card-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #fff;
+}
+.tool-kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.10);
+  font-size: 12px;
+}
+.tool-kv-key { color: rgba(255,255,255,0.62); flex-shrink: 0; text-transform: capitalize; }
+.tool-kv-val { color: #ffffff; font-weight: 600; text-align: right; word-break: break-word; }
+
+#toolCatTabs { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+#toolCatTabs::-webkit-scrollbar { display: none; }
+#toolCatTabs .st-tab {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 6px 13px;
+  font-size: 11px;
+}
+#toolCatTabs .st-tab.active,
+#toolCatTabs .st-tab.active * {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border-color: #ffffff !important;
+}
