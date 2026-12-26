@@ -114,22 +114,11 @@ function setupThemeSwitcher() {
       if (cBtn) {
         e.preventDefault();
         e.stopPropagation();
-        const st = window.appState || {};
-        if (typeof window.appSetView === 'function' && st.view !== 'bypass') {
-          window.appSetView('bypass');
+        if (typeof window.appSetView === 'function') {
+          window.appSetView('tools');
         }
-        document.querySelectorAll('.fnav-item').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.fnav === 'bypass');
-        });
-        if (st.detectedTool && st.normalizedUrl && !st.loading && window.appBypassForm) {
-          window.appBypassForm.requestSubmit();
-        } else {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          setTimeout(() => {
-            const inp = window.appUrlInput || document.getElementById('urlInput');
-            if (inp) inp.focus();
-          }, 180);
-        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
     });
   }
@@ -138,9 +127,12 @@ function setupThemeSwitcher() {
 }
 
 function updateFloatingNavState() {
+  const activeView = (window.appState && window.appState.view) || 'bypass';
   document.querySelectorAll('.fnav-item').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.fnav === ((window.appState && window.appState.view) || 'bypass'));
+    btn.classList.toggle('active', btn.dataset.fnav === activeView);
   });
+  const cBtn = document.getElementById('centerActionBtn');
+  if (cBtn) cBtn.classList.toggle('is-active', activeView === 'tools');
 }
 
 
@@ -1259,19 +1251,30 @@ function getFromStaticDb(inputUrl) {
     function setView(viewName) {
       state.view = viewName;
       const viewChatEl = document.getElementById('viewChat');
+      const viewToolsEl = document.getElementById('viewTools');
       if (viewName === 'bypass') {
         viewBypass.classList.remove('hidden');
         viewAllowed.classList.add('hidden');
         viewChatEl?.classList.add('hidden');
+        viewToolsEl?.classList.add('hidden');
         if (typeof stopChatPolling === 'function') stopChatPolling();
       } else if (viewName === 'chat') {
         viewBypass.classList.add('hidden');
         viewAllowed.classList.add('hidden');
+        viewToolsEl?.classList.add('hidden');
         viewChatEl?.classList.remove('hidden');
         if (typeof startChatPolling === 'function') startChatPolling();
+      } else if (viewName === 'tools') {
+        viewBypass.classList.add('hidden');
+        viewAllowed.classList.add('hidden');
+        viewChatEl?.classList.add('hidden');
+        viewToolsEl?.classList.remove('hidden');
+        if (typeof stopChatPolling === 'function') stopChatPolling();
+        if (typeof renderToolsGrid === 'function') renderToolsGrid();
       } else {
         viewBypass.classList.add('hidden');
         viewChatEl?.classList.add('hidden');
+        viewToolsEl?.classList.add('hidden');
         viewAllowed.classList.remove('hidden');
         renderAllowedGrid();
         if (typeof stopChatPolling === 'function') stopChatPolling();
@@ -2997,4 +3000,516 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', setupWaStickerPicker);
 } else {
   setupWaStickerPicker();
+}
+
+
+/* ==================== ZAM FREE TOOLS HUB (27 TOOLS) ==================== */
+const _ZAM_TOOLS_BASE = atob('aHR0cHM6Ly9hcGkubmV4YWRldi5teS5pZA==');
+const _ZAM_MAKER_BASE = atob('aHR0cHM6Ly9nZW50bGUtc25vd2ZsYWtlLTAyMWIuemFtei53b3JrZXJzLmRldg==');
+const ZAM_MAKER_KEY_STORAGE = 'bypasszamz_maker_key_v1';
+// Opsional: isi key Maker kamu di sini agar semua pengguna langsung bisa pakai 50 Maker otomatis
+const DEFAULT_ZAM_MAKER_KEY = '';
+
+function getZamMakerKey() {
+  try {
+    const s = (localStorage.getItem(ZAM_MAKER_KEY_STORAGE) || '').trim();
+    return s || DEFAULT_ZAM_MAKER_KEY;
+  } catch (e) { return DEFAULT_ZAM_MAKER_KEY; }
+}
+
+const ZAM_TOOLS = [
+  // Gambar & AI (10)
+  { id: 'removebg', mediaType: 'image', name: 'Remove Background', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'eraser', desc: 'Hapus background gambar otomatis dengan AI.', endpoint: _ZAM_TOOLS_BASE + '/tools/remove/', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'removebgv2', mediaType: 'image', name: 'RemoveBG V2', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'scissors', desc: 'Hapus latar belakang foto versi 2.', endpoint: _ZAM_TOOLS_BASE + '/api/removebgv2', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'hd', mediaType: 'image', name: 'HD Gambar', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'sparkles', desc: 'Tingkatkan resolusi & kualitas gambar otomatis.', endpoint: _ZAM_TOOLS_BASE + '/tools/hd/', params: [{ key: 'image', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'upscale', mediaType: 'image', name: 'Upscale Gambar', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'maximize-2', desc: 'Memperjelas & menjernihkan resolusi foto.', endpoint: _ZAM_TOOLS_BASE + '/api/upscale', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'upscale1', mediaType: 'image', name: 'Upscale V1', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'zoom-in', desc: 'Upscale foto dengan pilihan pembesaran 2x / 4x.', endpoint: _ZAM_TOOLS_BASE + '/api/upscale1', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'resolusi', label: 'Resolusi', type: 'select', options: [{ value: '2', label: '2x HD' }, { value: '4', label: '4x Ultra HD' }], default: '4' }] },
+  { id: 'remini', mediaType: 'image', name: 'Remini AI', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'wand-2', desc: 'Perjelas foto buram menjadi tajam dengan AI Remini.', endpoint: _ZAM_TOOLS_BASE + '/api/remini', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'wink', mediaType: 'image', name: 'Wink AI', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'smile', desc: 'Animasi foto wajah & perjelas detail otomatis.', endpoint: _ZAM_TOOLS_BASE + '/api/wink', params: [{ key: 'url', label: 'URL Foto Wajah', placeholder: 'https://.../wajah.jpg', required: true }] },
+  { id: 'autotrace', mediaType: 'image', name: 'Autotrace Vector', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'pen-tool', desc: 'Ubah logo atau gambar raster jadi vektor otomatis.', endpoint: _ZAM_TOOLS_BASE + '/api/autotrace/', params: [{ key: 'url', label: 'URL Gambar / Logo', placeholder: 'https://.../logo.png', required: true }] },
+  { id: 'pngtojpg', mediaType: 'image', name: 'PNG to JPG', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'file-image', desc: 'Konversi gambar format PNG menjadi JPG.', endpoint: _ZAM_TOOLS_BASE + '/api/pngtojpg/', params: [{ key: 'url', label: 'URL Gambar PNG', placeholder: 'https://.../gambar.png', required: true }] },
+  { id: 'fotolive', mediaType: 'video', name: 'MP4 to Foto Live', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'film', desc: 'Ubah video MP4 menjadi foto live bergerak.', endpoint: _ZAM_TOOLS_BASE + '/api/fotolive/', params: [{ key: 'url', label: 'URL Video MP4', placeholder: 'https://.../video.mp4', required: true }] },
+
+  // Stalker (10)
+  { id: 'ff', name: 'Stalker FF', cat: 'stalker', catLabel: 'Stalker', icon: 'crosshair', desc: 'Cek nickname akun Free Fire dari User ID.', endpoint: _ZAM_TOOLS_BASE + '/api/ff', params: [{ key: 'id', label: 'ID Free Fire', placeholder: '7606762852', required: true }] },
+  { id: 'ml', name: 'Stalker ML', cat: 'stalker', catLabel: 'Stalker', icon: 'swords', desc: 'Cek nickname Mobile Legends dari ID & Zone.', endpoint: _ZAM_TOOLS_BASE + '/api/ml', params: [{ key: 'id', label: 'User ID ML', placeholder: '134972929', required: true }, { key: 'zone', label: 'Zone / Server ID', placeholder: '2687', required: true }] },
+  { id: 'pubg', name: 'Stalker PUBG', cat: 'stalker', catLabel: 'Stalker', icon: 'target', desc: 'Cek nickname PUBG Mobile dari Character ID.', endpoint: _ZAM_TOOLS_BASE + '/api/pubg', params: [{ key: 'id', label: 'ID PUBG Mobile', placeholder: '5119961143', required: true }] },
+  { id: 'supersus', name: 'Super Sus Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'gamepad-2', desc: 'Cek username akun Super Sus berdasarkan ID.', endpoint: _ZAM_TOOLS_BASE + '/api/supersusstalk', params: [{ key: 'id', label: 'ID Super Sus', placeholder: '20183587', required: true }] },
+  { id: 'coc', name: 'Cek Clan CoC', cat: 'stalker', catLabel: 'Stalker', icon: 'shield', desc: 'Cari detail informasi Clan Clash of Clans.', endpoint: _ZAM_TOOLS_BASE + '/api/coc', params: [{ key: 'name', label: 'Nama Clan CoC', placeholder: 'perjuangan', required: true }] },
+  { id: 'roblox', name: 'Roblox Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'box', desc: 'Cek profil lengkap Roblox (ID, avatar, bio, status).', endpoint: _ZAM_TOOLS_BASE + '/api/roblox', params: [{ key: 'username', label: 'Username Roblox', placeholder: 'Linkmon99', required: true }] },
+  { id: 'tiktokstalker', name: 'TikTok Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'video', desc: 'Cek profil TikTok (followers, likes, bio, avatar).', endpoint: _ZAM_TOOLS_BASE + '/api/tiktokstalker', params: [{ key: 'username', label: 'Username TikTok', placeholder: 'zam', required: true }] },
+  { id: 'instagramstalker', name: 'Instagram Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'instagram', desc: 'Cek profil Instagram (HD avatar, followers, bio).', endpoint: _ZAM_TOOLS_BASE + '/api/instagramstalker', params: [{ key: 'username', label: 'Username Instagram', placeholder: 'Kyzeee48', required: true }] },
+  { id: 'stalkertwiter', name: 'Twitter / X Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'at-sign', desc: 'Cek profil Twitter/X (banner, tweet, followers).', endpoint: _ZAM_TOOLS_BASE + '/api/stalkertwiter', params: [{ key: 'username', label: 'Username Twitter/X', placeholder: 'jack', required: true }] },
+  { id: 'githubstalker', name: 'GitHub Stalker', cat: 'stalker', catLabel: 'Stalker', icon: 'github', desc: 'Cek profil GitHub (repo, gists, followers, bio).', endpoint: _ZAM_TOOLS_BASE + '/api/githubstalker', params: [{ key: 'username', label: 'Username GitHub', placeholder: 'torvalds', required: true }] },
+
+  // Screenshot (3)
+  { id: 'ss-desktop', name: 'Screenshot Desktop', cat: 'ss', catLabel: 'Screenshot', icon: 'monitor', desc: 'Tangkap screenshot halaman website versi desktop.', endpoint: _ZAM_TOOLS_BASE + '/api/ss', fixedParams: { device: 'desktop' }, params: [{ key: 'url', label: 'URL Website', placeholder: 'https://bypasszam.web.id', required: true }] },
+  { id: 'ss-tablet', name: 'Screenshot Tablet', cat: 'ss', catLabel: 'Screenshot', icon: 'tablet', desc: 'Tangkap screenshot halaman website versi tablet.', endpoint: _ZAM_TOOLS_BASE + '/api/ss', fixedParams: { device: 'tablet' }, params: [{ key: 'url', label: 'URL Website', placeholder: 'https://bypasszam.web.id', required: true }] },
+  { id: 'ss-phone', name: 'Screenshot Phone', cat: 'ss', catLabel: 'Screenshot', icon: 'smartphone', desc: 'Tangkap screenshot halaman website versi HP.', endpoint: _ZAM_TOOLS_BASE + '/api/ss', fixedParams: { device: 'phone' }, params: [{ key: 'url', label: 'URL Website', placeholder: 'https://bypasszam.web.id', required: true }] },
+
+
+  // Maker (50 tools dari /docs)
+  { id: 'mk-brat', name: 'Brat Generator', cat: 'maker', catLabel: 'Maker', icon: 'type', method: 'GET', needsKey: true, desc: 'Generate Brat gambar statis atau animasi/video stiker.', endpoint: _ZAM_MAKER_BASE + '/api/maker/brat', params: [{ key: 'text', label: 'Teks Brat', placeholder: 'halah nyocot', required: true }, { key: 'type', label: 'Tipe', type: 'select', options: [{ value: 'image', label: 'Gambar' }, { value: 'video', label: 'Video / GIF' }], default: 'image' }] },
+  { id: 'mk-bratvid', name: 'Brat Vid V2', cat: 'maker', catLabel: 'Maker', icon: 'clapperboard', method: 'POST', needsKey: true, desc: 'Buat video/GIF/WebP stiker animasi Brat.', endpoint: _ZAM_MAKER_BASE + '/api/maker/bratvid-v2', params: [{ key: 'text', label: 'Teks Brat', placeholder: 'zam ganteng', required: true }, { key: 'theme', label: 'Tema', type: 'select', options: [{ value: 'white', label: 'Putih' }, { value: 'black', label: 'Hitam' }, { value: 'green', label: 'Hijau' }], default: 'white' }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'gif', label: 'GIF' }, { value: 'webp', label: 'WebP' }, { value: 'mp4', label: 'MP4' }], default: 'gif' }, { key: 'blur', label: 'Blur (0-3)', placeholder: '0' }, { key: 'hold_duration', label: 'Durasi Hold (dtk)', placeholder: '1.5' }] },
+  { id: 'mk-audiosticker', name: 'Audio Sticker WA', cat: 'maker', catLabel: 'Maker', icon: 'volume-2', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Konversi gambar/GIF/video + audio ke Audio Sticker WA.', endpoint: _ZAM_MAKER_BASE + '/api/maker/audiosticker', params: [{ key: 'media', label: 'URL Media (Gambar/GIF/Video)', placeholder: 'https://...', required: true }, { key: 'audio', label: 'URL Audio (opsional)', placeholder: 'https://.../suara.mp3' }, { key: 'pack', label: 'Nama Pack', placeholder: 'Zam Pack' }, { key: 'author', label: 'Author', placeholder: 'Zam' }, { key: 'max_duration', label: 'Durasi Maks (1-25)', placeholder: '25' }] },
+  { id: 'mk-smeme', name: 'Sticker Meme (SMeme)', cat: 'maker', catLabel: 'Maker', icon: 'laugh', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat meme teks atas/bawah dari gambar.', endpoint: _ZAM_MAKER_BASE + '/api/maker/smeme', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'atas', label: 'Teks Atas', placeholder: 'KETIKA', required: true }, { key: 'bawah', label: 'Teks Bawah', placeholder: 'BYPASS BERHASIL', required: true }] },
+  { id: 'mk-beautiful', name: 'Beautiful Meme', cat: 'maker', catLabel: 'Maker', icon: 'image', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat meme Beautiful dengan dua gambar.', endpoint: _ZAM_MAKER_BASE + '/api/maker/beautifulmeme', params: [{ key: 'image1', label: 'URL Gambar 1', placeholder: 'https://...', required: true }, { key: 'image2', label: 'URL Gambar 2', placeholder: 'https://...', required: true }] },
+  { id: 'mk-drake', name: 'Drake Meme', cat: 'maker', catLabel: 'Maker', icon: 'columns', method: 'GET', needsKey: true, desc: 'Buat meme Drake dua pilihan.', endpoint: _ZAM_MAKER_BASE + '/api/maker/drakememe', params: [{ key: 'text1', label: 'Pilihan Ditolak (Atas)', placeholder: 'Ribet', required: true }, { key: 'text2', label: 'Pilihan Diterima (Bawah)', placeholder: 'Pakai bypasszamz', required: true }] },
+  { id: 'mk-jarvis', name: 'Jarvis Meme', cat: 'maker', catLabel: 'Maker', icon: 'cpu', method: 'GET', needsKey: true, desc: 'Buat meme Jarvis kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/jarvismeme', params: [{ key: 'text', label: 'Teks', placeholder: 'Jarvis, bypass link ini', required: true }] },
+  { id: 'mk-twobuttons', name: 'Two Buttons Meme', cat: 'maker', catLabel: 'Maker', icon: 'toggle-left', method: 'GET', needsKey: true, desc: 'Buat meme Two Buttons kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/twobuttonsmeme', params: [{ key: 'teks1', label: 'Tombol 1', placeholder: 'Tidur', required: true }, { key: 'teks2', label: 'Tombol 2', placeholder: 'Ngoding', required: true }, { key: 'teks3', label: 'Teks Bawah', placeholder: 'Gw', required: true }] },
+  { id: 'mk-iqc', name: 'iPhone Quoted Chat (IQC)', cat: 'maker', catLabel: 'Maker', icon: 'message-square', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat fake chat iPhone Quoted dengan Apple Emoji.', endpoint: _ZAM_MAKER_BASE + '/api/maker/iqc', params: [{ key: 'text', label: 'Teks Pesan', placeholder: 'Halo ges', required: true }, { key: 'time', label: 'Jam', placeholder: '16:34' }, { key: 'theme', label: 'Tema', type: 'select', options: [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }], default: 'dark' }, { key: 'url', label: 'URL Gambar (opsional)', placeholder: 'https://...' }, { key: 'caption', label: 'Caption (opsional)', placeholder: '' }] },
+  { id: 'mk-iqcdark', name: 'IQC Dark', cat: 'maker', catLabel: 'Maker', icon: 'moon', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar quote IQC tema gelap.', endpoint: _ZAM_MAKER_BASE + '/api/maker/iqcdark', params: [{ key: 'txt', label: 'Teks Quote', placeholder: 'Tetap semangat', required: true }, { key: 'imgUrl', label: 'URL Gambar (opsional)', placeholder: 'https://...' }, { key: 'timeStr', label: 'Jam', placeholder: '16:34' }] },
+  { id: 'mk-iqcpink', name: 'IQC Pink Style', cat: 'maker', catLabel: 'Maker', icon: 'heart', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Fake chat iPhone WhatsApp Pink Style.', endpoint: _ZAM_MAKER_BASE + '/api/maker/iqc-pink', params: [{ key: 'text', label: 'Teks Pesan', placeholder: 'Hai', required: true }, { key: 'time', label: 'Jam', placeholder: '13.45' }, { key: 'network', label: 'Jaringan', type: 'select', options: [{ value: '4G', label: '4G' }, { value: '5G', label: '5G' }, { value: 'LTE', label: 'LTE' }, { value: 'wifi', label: 'WiFi' }], default: '4G' }, { key: 'battery', label: 'Baterai (0-100)', placeholder: '80' }, { key: 'reactions', label: 'Reaksi (pisah koma)', placeholder: '👍,❤,😂' }, { key: 'image', label: 'URL Gambar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-qcwa', name: 'Quote WA (QCWA)', cat: 'maker', catLabel: 'Maker', icon: 'quote', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar bubble Quote WhatsApp kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/qcwa', params: [{ key: 'text', label: 'Teks Quote', placeholder: 'Halo semua', required: true }, { key: 'username', label: 'Nama (opsional)', placeholder: 'Zam' }, { key: 'pp', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-ttqc', name: 'Quote TikTok (TTQC)', cat: 'maker', catLabel: 'Maker', icon: 'video', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar Quote TikTok kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/ttqc', params: [{ key: 'text', label: 'Teks Quote', placeholder: 'Keren banget', required: true }, { key: 'username', label: 'Username', placeholder: 'zam', required: true }, { key: 'pp', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-igqc', name: 'Quote Instagram (IGQC)', cat: 'maker', catLabel: 'Maker', icon: 'instagram', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar Quote Instagram kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/igqc', params: [{ key: 'txt', label: 'Teks Quote', placeholder: 'Santuy aja', required: true }, { key: 'imgUrl', label: 'URL PP (opsional)', placeholder: 'https://...' }, { key: 'menuTimeStr', label: 'Jam', placeholder: '18:30' }] },
+  { id: 'mk-quote', name: 'Quote Aesthetic', cat: 'maker', catLabel: 'Maker', icon: 'sparkles', method: 'POST', needsKey: true, desc: 'Generator gambar quote estetik efek distorsi.', endpoint: _ZAM_MAKER_BASE + '/api/maker/quote', params: [{ key: 'text', label: 'Teks Quote', placeholder: 'Jangan lupa bahagia', required: true }] },
+  { id: 'mk-qoute1', name: 'Quote Anime B&W', cat: 'maker', catLabel: 'Maker', icon: 'contrast', method: 'POST', needsKey: true, desc: 'Buat gambar quote anime hitam-putih.', endpoint: _ZAM_MAKER_BASE + '/api/maker/qoute1', params: [{ key: 'text', label: 'Teks Quote', placeholder: 'Tidak ada yang mustahil', required: true }, { key: 'username', label: 'Nama (opsional)', placeholder: 'Zam' }] },
+  { id: 'mk-quoteanime', name: 'Quote Anime', cat: 'maker', catLabel: 'Maker', icon: 'star', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar Quote Anime kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/quoteanime', params: [{ key: 'text', label: 'Teks Quote', placeholder: 'Gas terus', required: true }, { key: 'username', label: 'Nama Karakter', placeholder: 'Sasuke', required: true }, { key: 'background', label: 'URL Background (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-timpateks', name: 'Timpa Teks di Gambar', cat: 'maker', catLabel: 'Maker', icon: 'file-text', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Menimpa teks di atas gambar kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/timpateks', params: [{ key: 'bg', label: 'URL Gambar Background', placeholder: 'https://...', required: true }, { key: 'text', label: 'Teks', placeholder: 'Teks keren', required: true }] },
+  { id: 'mk-fakewa', name: 'Fake Profil WA', cat: 'maker', catLabel: 'Maker', icon: 'user', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat screenshot fake profil WhatsApp.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakewa', params: [{ key: 'pp', label: 'URL PP', placeholder: 'https://...', required: true }, { key: 'nama', label: 'Nama', placeholder: 'Zam', required: true }, { key: 'tentang', label: 'Info / Bio', placeholder: 'Sibuk', required: true }, { key: 'telepon', label: 'Nomor HP', placeholder: '+62 812-3456-7890', required: true }] },
+  { id: 'mk-fakenotifwa', name: 'Fake Notif WA', cat: 'maker', catLabel: 'Maker', icon: 'bell', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat fake notifikasi pesan WhatsApp.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakenotifwa', params: [{ key: 'pp', label: 'URL PP', placeholder: 'https://...', required: true }, { key: 'username', label: 'Nama Pengirim', placeholder: 'Zam', required: true }, { key: 'chat', label: 'Isi Pesan', placeholder: 'Woy online', required: true }, { key: 'tanggal', label: 'Tanggal', placeholder: '26/12/2026', required: true }, { key: 'jam', label: 'Jam', placeholder: '16:30', required: true }] },
+  { id: 'mk-fakechwa', name: 'Fake Channel WA', cat: 'maker', catLabel: 'Maker', icon: 'radio', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat fake screenshot WhatsApp Channel.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakechwa', params: [{ key: 'nama', label: 'Nama Channel', placeholder: 'Zam Info' }, { key: 'teks', label: 'Isi Pesan', placeholder: 'Update terbaru!', required: true }, { key: 'pengikut', label: 'Pengikut', placeholder: '10K pengikut' }, { key: 'pp', label: 'URL PP (opsional)', placeholder: 'https://...' }, { key: 'gambar', label: 'URL Gambar (opsional)', placeholder: 'https://...' }, { key: 'style', label: 'Gaya', type: 'select', options: [{ value: 'iphone', label: 'iPhone' }, { value: 'android', label: 'Android' }], default: 'iphone' }, { key: 'jam', label: 'Jam', placeholder: '16.30' }, { key: 'baterai', label: 'Baterai', placeholder: '85' }] },
+  { id: 'mk-fakecallandro', name: 'Fake Call WA Android', cat: 'maker', catLabel: 'Maker', icon: 'phone-call', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat Fake WhatsApp Call Android.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakecallandro', params: [{ key: 'nama', label: 'Nama', placeholder: 'Zam', required: true }, { key: 'durasi', label: 'Durasi', placeholder: '01:32:04', required: true }, { key: 'url', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-fakecallios', name: 'Fake Call WA iOS', cat: 'maker', catLabel: 'Maker', icon: 'phone', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat Fake WhatsApp Call iOS.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakecallios', params: [{ key: 'nama', label: 'Nama', placeholder: 'Zam', required: true }, { key: 'durasi', label: 'Durasi', placeholder: '01:00:39', required: true }, { key: 'url', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-fakewafat', name: 'Fake Wafat WA', cat: 'maker', catLabel: 'Maker', icon: 'calendar', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar meme fake wafat WhatsApp.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakewafat', params: [{ key: 'pp', label: 'URL PP', placeholder: 'https://...', required: true }, { key: 'nama', label: 'Nama', placeholder: 'Ucup', required: true }, { key: 'lahir', label: 'Tahun Lahir', placeholder: '2005', required: true }, { key: 'wafat', label: 'Tahun Wafat', placeholder: '2026', required: true }] },
+  { id: 'mk-fakedana', name: 'Fake Saldo DANA', cat: 'maker', catLabel: 'Maker', icon: 'wallet', method: 'POST', needsKey: true, desc: 'Buat gambar Fake Saldo DANA kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakedana', params: [{ key: 'nominal', label: 'Nominal Saldo', placeholder: '50.000.000', required: true }] },
+  { id: 'mk-struk', name: 'Struk Pembayaran', cat: 'maker', catLabel: 'Maker', icon: 'receipt', method: 'POST', needsKey: true, desc: 'Buat gambar struk / nota transaksi kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/struk', params: [{ key: 'toko', label: 'Nama Toko', placeholder: 'ZAM STORE' }, { key: 'alamat', label: 'Alamat', placeholder: 'Jl. Merdeka No. 1' }, { key: 'items', label: 'Items (Nama:Qty:Harga,...)', placeholder: 'Kopi:2:15000,Roti:1:10000', required: true }, { key: 'payment', label: 'Pembayaran', type: 'select', options: [{ value: 'QRIS', label: 'QRIS' }, { value: 'DANA', label: 'DANA' }, { value: 'CASH', label: 'CASH' }, { value: 'BCA', label: 'BCA' }], default: 'QRIS' }, { key: 'total', label: 'Total (opsional)', placeholder: '40000' }, { key: 'bayar', label: 'Bayar (opsional)', placeholder: '50000' }] },
+  { id: 'mk-qris', name: 'Border / Poster QRIS', cat: 'maker', catLabel: 'Maker', icon: 'qr-code', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat desain poster / border QRIS unik.', endpoint: _ZAM_MAKER_BASE + '/api/maker/qris', params: [{ key: 'image', label: 'URL Gambar QR / QRIS', placeholder: 'https://...', required: true }] },
+  { id: 'mk-photoqr', name: 'AI Photo QR Code', cat: 'maker', catLabel: 'Maker', icon: 'scan', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ubah foto jadi AI Photo QR Code.', endpoint: _ZAM_MAKER_BASE + '/api/maker/photoqr', params: [{ key: 'qr_text', label: 'Teks / Link QR', placeholder: 'https://bypasszam.web.id', required: true }, { key: 'prompt', label: 'Prompt AI', placeholder: 'anime aesthetic, neon lights' }, { key: 'image_url', label: 'URL Gambar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-faketele', name: 'Fake Profil Telegram', cat: 'maker', catLabel: 'Maker', icon: 'send', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat Fake Telegram Profile kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/faketele', params: [{ key: 'nama', label: 'Nama', placeholder: 'Zam', required: true }, { key: 'username', label: 'Username', placeholder: '@zam', required: true }, { key: 'ponsel', label: 'No. HP', placeholder: '+62 812...', required: true }, { key: 'bio', label: 'Bio', placeholder: 'Developer', required: true }, { key: 'url', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-fakediscord', name: 'Fake Profil Discord', cat: 'maker', catLabel: 'Maker', icon: 'headphones', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat Fake Profile Discord gaya screenshot HP.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakediscord', params: [{ key: 'name', label: 'Display Name', placeholder: 'Zam', required: true }, { key: 'username', label: 'Username', placeholder: 'zamdev', required: true }, { key: 'bio', label: 'Bio (opsional)', placeholder: 'Halo' }, { key: 'status', label: 'Status', type: 'select', options: [{ value: 'online', label: 'Online' }, { value: 'idle', label: 'Idle' }, { value: 'dnd', label: 'DND' }, { value: 'offline', label: 'Offline' }], default: 'online' }, { key: 'pp', label: 'URL PP (opsional)', placeholder: 'https://...' }, { key: 'banner', label: 'Banner URL/Hex (opsional)', placeholder: '#111114' }] },
+  { id: 'mk-fakeigprofile', name: 'Fake Profil Instagram', cat: 'maker', catLabel: 'Maker', icon: 'user-check', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat fake profil Instagram kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakeigprofile', params: [{ key: 'username', label: 'Username', placeholder: 'zam', required: true }, { key: 'bio', label: 'Bio', placeholder: 'Creator', required: true }, { key: 'pengikut', label: 'Pengikut', placeholder: '12K', required: true }, { key: 'mengikuti', label: 'Mengikuti', placeholder: '150', required: true }, { key: 'postingan', label: 'Postingan', placeholder: '24', required: true }, { key: 'pp', label: 'URL PP (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-igpost', name: 'IG Post / Story Maker', cat: 'maker', catLabel: 'Maker', icon: 'camera', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat gambar kustom Instagram post/story.', endpoint: _ZAM_MAKER_BASE + '/api/maker/igpost', params: [{ key: 'username', label: 'Username', placeholder: 'zam' }, { key: 'profilePhoto', label: 'URL Foto Profil', placeholder: 'https://...', required: true }, { key: 'mainPhoto', label: 'URL Foto Utama', placeholder: 'https://...', required: true }, { key: 'like', label: 'Jumlah Like', placeholder: '1.2K' }, { key: 'comment', label: 'Jumlah Komen', placeholder: '45' }] },
+  { id: 'mk-igstoryimg', name: 'IG Story Image', cat: 'maker', catLabel: 'Maker', icon: 'circle-dot', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar story Instagram kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/igstoryimg', params: [{ key: 'username', label: 'Username', placeholder: 'zam', required: true }, { key: 'pp', label: 'URL PP', placeholder: 'https://...', required: true }, { key: 'photo', label: 'URL Foto Utama', placeholder: 'https://...', required: true }, { key: 'caption', label: 'Caption (opsional)', placeholder: '' }, { key: 'timeStr', label: 'Jam', placeholder: '16:34' }] },
+  { id: 'mk-ignote', name: 'IG Note Canvas', cat: 'maker', catLabel: 'Maker', icon: 'sticky-note', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat canvas Instagram Note kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/ignote', params: [{ key: 'text', label: 'Teks Note', placeholder: 'Lagi gabut', required: true }, { key: 'title', label: 'Judul Lagu (opsional)', placeholder: '' }, { key: 'artist', label: 'Artis (opsional)', placeholder: '' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-igreply', name: 'Fake Reply IG Story', cat: 'maker', catLabel: 'Maker', icon: 'reply', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Buat gambar fake reply Instagram Story.', endpoint: _ZAM_MAKER_BASE + '/api/maker/igreply', params: [{ key: 'photo', label: 'URL Foto Story', placeholder: 'https://...', required: true }, { key: 'caption', label: 'Teks Reply', placeholder: 'Keren banget!', required: true }, { key: 'react', label: 'Reaksi Emoji', placeholder: '❤' }, { key: 'time', label: 'Waktu', placeholder: 'Today 10:44 am' }] },
+  { id: 'mk-fakelobbyff', name: 'Fake Lobby FF', cat: 'maker', catLabel: 'Maker', icon: 'crosshair', method: 'GET', needsKey: true, desc: 'Fake Lobby Free Fire (Cowo & Cewe).', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakelobbyff', params: [{ key: 'nama', label: 'Nama Player', placeholder: 'ZAM', required: true }] },
+  { id: 'mk-fakeduoff', name: 'Fake Duo FF', cat: 'maker', catLabel: 'Maker', icon: 'users', method: 'POST', needsKey: true, desc: 'Fake Lobby Free Fire versi Duo.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakeduoff', params: [{ key: 'nama1', label: 'Nama 1 (Kiri)', placeholder: 'ZAM', required: true }, { key: 'nama2', label: 'Nama 2 (Kanan)', placeholder: 'BRO', required: true }, { key: 'lobby', label: 'Lobby (1-15)', placeholder: '1' }] },
+  { id: 'mk-fakesquadff', name: 'Fake Squad FF', cat: 'maker', catLabel: 'Maker', icon: 'shield', method: 'POST', needsKey: true, desc: 'Fake Lobby Free Fire Squad 4 orang.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakesquadff', params: [{ key: 'nama1', label: 'Nama 1', placeholder: 'ZAM', required: true }, { key: 'nama2', label: 'Nama 2', placeholder: 'P2', required: true }, { key: 'nama3', label: 'Nama 3', placeholder: 'P3', required: true }, { key: 'nama4', label: 'Nama 4', placeholder: 'P4', required: true }] },
+  { id: 'mk-fakeml', name: 'Fake Lobby ML', cat: 'maker', catLabel: 'Maker', icon: 'swords', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Fake Mobile Legends Lobby Card kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakeml', params: [{ key: 'username', label: 'Username ML', placeholder: 'Zam', required: true }, { key: 'rank', label: 'Rank', type: 'select', options: [{ value: 'glory', label: 'Mythical Glory' }, { value: 'imo', label: 'Mythical Immortal' }, { value: 'honor', label: 'Mythical Honor' }, { value: 'legend', label: 'Legend' }, { value: 'epic', label: 'Epic' }, { value: 'gm', label: 'Grandmaster' }], default: 'glory' }, { key: 'border', label: 'Border (0-16)', placeholder: '0' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-fakeafinitasml', name: 'Fake Afinitas ML', cat: 'maker', catLabel: 'Maker', icon: 'heart-handshake', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar fake afinitas Mobile Legends.', endpoint: _ZAM_MAKER_BASE + '/api/maker/fakeafinitasml', params: [{ key: 'url', label: 'URL Foto / Link Target', placeholder: 'https://...', required: true }] },
+  { id: 'mk-welcome', name: 'Welcome Banner', cat: 'maker', catLabel: 'Maker', icon: 'user-plus', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Banner Welcome kekinian dengan avatar user.', endpoint: _ZAM_MAKER_BASE + '/api/maker/welcome', params: [{ key: 'username', label: 'Username', placeholder: 'Zam', required: true }, { key: 'groupname', label: 'Nama Grup', placeholder: 'Grup Zam', required: true }, { key: 'memberCount', label: 'Jumlah Member', placeholder: '120' }, { key: 'desc', label: 'Deskripsi', placeholder: 'Selamat datang!' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-welcome-v1', name: 'Welcome Banner V1', cat: 'maker', catLabel: 'Maker', icon: 'sparkles', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Welcome banner V1 procedural Canvas.', endpoint: _ZAM_MAKER_BASE + '/api/maker/welcome-v1', params: [{ key: 'username', label: 'Username', placeholder: 'Zam', required: true }, { key: 'groupname', label: 'Nama Grup', placeholder: 'Grup Zam', required: true }, { key: 'theme', label: 'Tema', type: 'select', options: [{ value: 'cyber', label: 'Cyber' }, { value: 'nature', label: 'Nature' }, { value: 'neobrutal', label: 'Neobrutal' }, { value: 'typo', label: 'Typo' }], default: 'cyber' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-goodbye', name: 'Goodbye Banner', cat: 'maker', catLabel: 'Maker', icon: 'user-minus', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Banner Goodbye elegan dengan avatar user.', endpoint: _ZAM_MAKER_BASE + '/api/maker/goodbye', params: [{ key: 'username', label: 'Username', placeholder: 'Zam', required: true }, { key: 'groupname', label: 'Nama Grup', placeholder: 'Grup Zam', required: true }, { key: 'desc', label: 'Pesan', placeholder: 'Sampai jumpa!' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-goodbye-v1', name: 'Goodbye Banner V1', cat: 'maker', catLabel: 'Maker', icon: 'log-out', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Goodbye banner V1 procedural Canvas.', endpoint: _ZAM_MAKER_BASE + '/api/maker/goodbye-v1', params: [{ key: 'username', label: 'Username', placeholder: 'Zam', required: true }, { key: 'groupname', label: 'Nama Grup', placeholder: 'Grup Zam', required: true }, { key: 'theme', label: 'Tema', type: 'select', options: [{ value: 'cyber', label: 'Cyber' }, { value: 'nature', label: 'Nature' }, { value: 'neobrutal', label: 'Neobrutal' }, { value: 'typo', label: 'Typo' }], default: 'cyber' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-infouser', name: 'Kartu Info User', cat: 'maker', catLabel: 'Maker', icon: 'id-card', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Kartu profil user / info gamer modern.', endpoint: _ZAM_MAKER_BASE + '/api/maker/infouser', params: [{ key: 'username', label: 'Username', placeholder: 'Zam', required: true }, { key: 'role', label: 'Role', placeholder: 'Premium' }, { key: 'balance', label: 'Saldo', placeholder: '50000' }, { key: 'limit', label: 'Limit', placeholder: '1000' }, { key: 'exp', label: 'EXP', placeholder: '8500' }, { key: 'avatar', label: 'URL Avatar (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-kompas', name: 'Berita Kompas Canvas', cat: 'maker', catLabel: 'Maker', icon: 'newspaper', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Buat gambar berita gaya Kompas kustom.', endpoint: _ZAM_MAKER_BASE + '/api/maker/kompascanvas', params: [{ key: 'judul', label: 'Judul Berita', placeholder: 'Viral! Zam Rilis Fitur Baru', required: true }, { key: 'isi', label: 'Isi Berita', placeholder: 'Kabar gembira hari ini...', required: true }, { key: 'photo', label: 'URL Foto Berita (opsional)', placeholder: 'https://...' }] },
+  { id: 'mk-music3d', name: 'Music 3D Poster/Video', cat: 'maker', catLabel: 'Maker', icon: 'disc-3', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Poster/video 3D music cards di belakang subjek.', endpoint: _ZAM_MAKER_BASE + '/api/maker/music3d', params: [{ key: 'image', label: 'URL Foto Subjek', placeholder: 'https://...', required: true }, { key: 'q', label: 'Judul Lagu / Artis', placeholder: 'blue yung kai', required: true }, { key: 'theme', label: 'Tema', type: 'select', options: [{ value: 'v1', label: 'V1' }, { value: 'v2', label: 'V2' }], default: 'v1' }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'image', label: 'Gambar PNG' }, { value: 'video', label: 'Video MP4' }], default: 'image' }, { key: 'ratio', label: 'Rasio', type: 'select', options: [{ value: '9:16', label: '9:16' }, { value: '4:5', label: '4:5' }], default: '9:16' }] },
+  { id: 'mk-ytmusic', name: 'YouTube Music Card', cat: 'maker', catLabel: 'Maker', icon: 'music', method: 'GET', needsKey: true, desc: 'Kartu YouTube Music Player realistis otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/maker/ytmusic', params: [{ key: 'query', label: 'Judul Lagu', placeholder: 'Hindia Secukupnya' }, { key: 'url', label: 'Atau URL YouTube', placeholder: 'https://youtu.be/...' }, { key: 'title', label: 'Judul Custom (opsional)', placeholder: '' }, { key: 'artist', label: 'Artis Custom (opsional)', placeholder: '' }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'image', label: 'Gambar' }, { value: 'json', label: 'JSON' }], default: 'image' }] },
+  { id: 'mk-nasaname', name: 'NASA Name Tiles', cat: 'maker', catLabel: 'Maker', icon: 'globe', method: 'GET', needsKey: true, desc: 'Ubah nama menjadi ubin surat Landsat NASA.', endpoint: _ZAM_MAKER_BASE + '/api/maker/nasa-name', params: [{ key: 'name', label: 'Nama (A-Z, maks 18)', placeholder: 'ZAM', required: true }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'image', label: 'Gambar' }, { value: 'url', label: 'URL' }], default: 'image' }] },
+  { id: 'mk-sysinfo', name: 'System Info Image', cat: 'maker', catLabel: 'Maker', icon: 'server', method: 'GET', needsKey: true, desc: 'Tampilkan info sistem server dalam bentuk gambar.', endpoint: _ZAM_MAKER_BASE + '/api/maker/systeminfo', params: [] },
+
+
+  // PDF Tools (19 tools)
+  { id: 'jt-compress-pdf', name: 'Compress PDF', cat: 'pdf', catLabel: 'PDF', icon: 'minimize-2', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Kompres & perkecil ukuran file PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/compress-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'level', label: 'Level', type: 'select', options: [{ value: 'recommended', label: 'Recommended' }, { value: 'extreme', label: 'Extreme' }, { value: 'low', label: 'Low' }], default: 'recommended' }] },
+  { id: 'jt-merge-pdf', name: 'Merge PDF', cat: 'pdf', catLabel: 'PDF', icon: 'layers', method: 'POST', needsKey: true, desc: 'Gabungkan beberapa file PDF jadi satu.', endpoint: _ZAM_MAKER_BASE + '/api/tools/merge-pdf', params: [{ key: 'urls', label: 'Daftar URL PDF (pisah koma)', placeholder: 'https://.../a.pdf,https://.../b.pdf', required: true }] },
+  { id: 'jt-split-pdf', name: 'Split PDF', cat: 'pdf', catLabel: 'PDF', icon: 'scissors', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Pisahkan halaman tertentu pada PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/split-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'ranges', label: 'Rentang Halaman', placeholder: '1-3 atau 1,3,5', required: true }] },
+  { id: 'jt-crop-pdf', name: 'Crop PDF', cat: 'pdf', catLabel: 'PDF', icon: 'crop', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Potong margin/area tertentu pada PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/crop-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'x', label: 'X (opsional)', placeholder: '0' }, { key: 'y', label: 'Y (opsional)', placeholder: '0' }, { key: 'width', label: 'Lebar px', placeholder: '' }, { key: 'height', label: 'Tinggi px', placeholder: '' }] },
+  { id: 'jt-rotate-pdf', name: 'Rotate PDF', cat: 'pdf', catLabel: 'PDF', icon: 'rotate-cw', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Putar orientasi halaman PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/rotate-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'rotation', label: 'Rotasi', type: 'select', options: [{ value: '90', label: '90°' }, { value: '180', label: '180°' }, { value: '270', label: '270°' }], default: '90' }] },
+  { id: 'jt-pagenum-pdf', name: 'Page Numbers PDF', cat: 'pdf', catLabel: 'PDF', icon: 'hash', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Tambah nomor halaman otomatis di PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/page-numbers-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'starting_number', label: 'Mulai Nomor', placeholder: '1' }, { key: 'vertical_position', label: 'Posisi Vertikal', type: 'select', options: [{ value: 'bottom', label: 'Bawah' }, { value: 'top', label: 'Atas' }], default: 'bottom' }, { key: 'horizontal_position', label: 'Posisi Horizontal', type: 'select', options: [{ value: 'center', label: 'Tengah' }, { value: 'left', label: 'Kiri' }, { value: 'right', label: 'Kanan' }], default: 'center' }] },
+  { id: 'jt-watermark-pdf', name: 'Watermark PDF', cat: 'pdf', catLabel: 'PDF', icon: 'stamp', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Tambah stempel watermark teks di PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/watermark-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'text', label: 'Teks Watermark', placeholder: 'ZAM', required: true }] },
+  { id: 'jt-protect-pdf', name: 'Protect PDF', cat: 'pdf', catLabel: 'PDF', icon: 'lock', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Kunci dokumen PDF dengan password.', endpoint: _ZAM_MAKER_BASE + '/api/tools/protect-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'password', label: 'Password PDF', placeholder: 'rahasia123', required: true }] },
+  { id: 'jt-unlock-pdf', name: 'Unlock PDF', cat: 'pdf', catLabel: 'PDF', icon: 'unlock', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Buka proteksi password dari dokumen PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/unlock-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'password', label: 'Password PDF', placeholder: 'password', required: true }] },
+  { id: 'jt-repair-pdf', name: 'Repair PDF', cat: 'pdf', catLabel: 'PDF', icon: 'wrench', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Pulihkan & perbaiki file PDF yang rusak.', endpoint: _ZAM_MAKER_BASE + '/api/tools/repair-pdf', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }] },
+  { id: 'jt-pdf-word', name: 'PDF to Word', cat: 'pdf', catLabel: 'PDF', icon: 'file-text', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi PDF menjadi Word (.docx).', endpoint: _ZAM_MAKER_BASE + '/api/tools/pdf-to-word', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }] },
+  { id: 'jt-word-pdf', name: 'Word to PDF', cat: 'pdf', catLabel: 'PDF', icon: 'file-output', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi Word (.doc/.docx) menjadi PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/word-to-pdf', params: [{ key: 'url', label: 'URL File Word', placeholder: 'https://.../file.docx', required: true }] },
+  { id: 'jt-pdf-excel', name: 'PDF to Excel', cat: 'pdf', catLabel: 'PDF', icon: 'table', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi tabel PDF menjadi Excel (.xlsx).', endpoint: _ZAM_MAKER_BASE + '/api/tools/pdf-to-excel', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }] },
+  { id: 'jt-excel-pdf', name: 'Excel to PDF', cat: 'pdf', catLabel: 'PDF', icon: 'sheet', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi Excel (.xls/.xlsx) menjadi PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/excel-to-pdf', params: [{ key: 'url', label: 'URL File Excel', placeholder: 'https://.../file.xlsx', required: true }] },
+  { id: 'jt-pdf-ppt', name: 'PDF to PowerPoint', cat: 'pdf', catLabel: 'PDF', icon: 'presentation', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi PDF menjadi PowerPoint (.pptx).', endpoint: _ZAM_MAKER_BASE + '/api/tools/pdf-to-powerpoint', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }] },
+  { id: 'jt-ppt-pdf', name: 'PowerPoint to PDF', cat: 'pdf', catLabel: 'PDF', icon: 'file-up', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi PowerPoint (.ppt/.pptx) ke PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/powerpoint-to-pdf', params: [{ key: 'url', label: 'URL File PPT', placeholder: 'https://.../file.pptx', required: true }] },
+  { id: 'jt-pdf-jpg', name: 'PDF to JPG', cat: 'pdf', catLabel: 'PDF', icon: 'images', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi halaman PDF menjadi gambar JPG.', endpoint: _ZAM_MAKER_BASE + '/api/tools/pdf2jpg', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }, { key: 'dpi', label: 'DPI', type: 'select', options: [{ value: '150', label: '150 DPI' }, { value: '300', label: '300 DPI' }], default: '150' }] },
+  { id: 'jt-jpg-pdf', name: 'JPG to PDF', cat: 'pdf', catLabel: 'PDF', icon: 'file-plus', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ubah gambar JPG/PNG/WEBP menjadi PDF.', endpoint: _ZAM_MAKER_BASE + '/api/tools/jpg-to-pdf', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'orientation', label: 'Orientasi', type: 'select', options: [{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }], default: 'portrait' }, { key: 'pagesize', label: 'Ukuran', type: 'select', options: [{ value: 'A4', label: 'A4' }, { value: 'fit', label: 'Fit' }, { value: 'letter', label: 'Letter' }], default: 'A4' }] },
+  { id: 'jt-pdf-pdfa', name: 'PDF to PDF/A', cat: 'pdf', catLabel: 'PDF', icon: 'archive', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Konversi PDF ke format arsip ISO PDF/A.', endpoint: _ZAM_MAKER_BASE + '/api/tools/pdf-to-pdfa', params: [{ key: 'url', label: 'URL File PDF', placeholder: 'https://.../file.pdf', required: true }] },
+
+  // Audio & AI (13 unique tools)
+  { id: 'jt-audioedit', name: 'Edit Audio (FFmpeg)', cat: 'audio', catLabel: 'Audio & AI', icon: 'sliders', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Convert, trim, speed, pitch, bass, denoise, reverse audio.', endpoint: _ZAM_MAKER_BASE + '/api/tools/audioedit', params: [{ key: 'url', label: 'URL Audio', placeholder: 'https://.../suara.mp3', required: true }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'convert', label: 'Convert' }, { value: 'trim', label: 'Trim' }, { value: 'speed', label: 'Speed' }, { value: 'pitch', label: 'Pitch' }, { value: 'volume', label: 'Volume' }, { value: 'denoise', label: 'Denoise' }, { value: 'reverse', label: 'Reverse' }, { value: 'bass', label: 'Bass Boost' }, { value: 'treble', label: 'Treble Boost' }, { value: 'removesilence', label: 'Hapus Silence' }], default: 'convert' }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp3', label: 'MP3' }, { value: 'wav', label: 'WAV' }, { value: 'm4a', label: 'M4A' }, { value: 'ogg', label: 'OGG' }, { value: 'flac', label: 'FLAC' }], default: 'mp3' }] },
+  { id: 'jt-tts', name: 'Text to Speech', cat: 'audio', catLabel: 'Audio & AI', icon: 'volume-2', method: 'POST', needsKey: true, desc: 'Ubah teks menjadi suara otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/tools/text-to-speech', params: [{ key: 'text', label: 'Teks', placeholder: 'Halo selamat datang di Zam', required: true }, { key: 'lang', label: 'Bahasa', placeholder: 'id' }] },
+  { id: 'jt-transcribe', name: 'Audio Transcribe (STT)', cat: 'audio', catLabel: 'Audio & AI', icon: 'mic', method: 'GET', needsKey: true, mediaType: 'file', desc: 'Ubah rekaman MP3/WAV menjadi teks otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/tools/transcribe', params: [{ key: 'audio_url', label: 'URL Audio MP3/WAV', placeholder: 'https://.../suara.mp3', required: true }] },
+  { id: 'jt-whatmusic', name: 'WhatMusic (Cari Lagu)', cat: 'audio', catLabel: 'Audio & AI', icon: 'disc-3', method: 'POST', needsKey: true, mediaType: 'file', desc: 'Kenali judul lagu & lirik dari potongan audio.', endpoint: _ZAM_MAKER_BASE + '/api/tools/whatmusic', params: [{ key: 'url', label: 'URL Audio', placeholder: 'https://.../klip.mp3', required: true }] },
+  { id: 'jt-ytsummary', name: 'YouTube Summary AI', cat: 'audio', catLabel: 'Audio & AI', icon: 'youtube', method: 'GET', needsKey: true, desc: 'Ringkasan AI atau transkrip video YouTube.', endpoint: _ZAM_MAKER_BASE + '/api/tools/ytsummary', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'summary', label: 'Ringkasan' }, { value: 'transcript', label: 'Transkrip' }], default: 'summary' }] },
+  { id: 'jt-ocr', name: 'OCR (Gambar ke Teks)', cat: 'audio', catLabel: 'Audio & AI', icon: 'scan-text', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ekstrak teks dari foto/gambar otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/tools/ocr', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../teks.jpg', required: true }, { key: 'language', label: 'Bahasa', placeholder: 'eng' }] },
+  { id: 'jt-facedetect', name: 'Deteksi Umur & Gender', cat: 'audio', catLabel: 'Audio & AI', icon: 'scan-face', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Deteksi perkiraan umur dan gender dari foto wajah.', endpoint: _ZAM_MAKER_BASE + '/api/tools/facedetect', params: [{ key: 'url', label: 'URL Foto Wajah', placeholder: 'https://.../wajah.jpg', required: true }] },
+  { id: 'jt-exif', name: 'EXIF Metadata Reader', cat: 'audio', catLabel: 'Audio & AI', icon: 'info', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Baca metadata kamera, GPS & info file gambar.', endpoint: _ZAM_MAKER_BASE + '/api/tools/exif', params: [{ key: 'image', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'jt-hd2', name: 'HD PicsArt V2', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'sparkles', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Perjernih foto menjadi ultra HD (AI PicsArt).', endpoint: _ZAM_MAKER_BASE + '/api/tools/hd2', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'scale', label: 'Scale', type: 'select', options: [{ value: '2', label: '2x' }, { value: '4', label: '4x' }], default: '2' }] },
+  { id: 'jt-hd3', name: 'HD Multi Engine V3', cat: 'gambar', catLabel: 'Gambar & AI', icon: 'zap', method: 'POST', needsKey: true, mediaType: 'image', desc: 'AI Super HD Upscaler v3 multi engine.', endpoint: _ZAM_MAKER_BASE + '/api/tools/hd3', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'scale', label: 'Scale', type: 'select', options: [{ value: '2', label: '2x' }, { value: '4', label: '4x' }], default: '4' }] },
+  { id: 'jt-qrread', name: 'Baca / Scan QR Code', cat: 'utilitas', catLabel: 'Utilitas', icon: 'scan', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Pindai isi teks/link dari gambar QR Code.', endpoint: _ZAM_MAKER_BASE + '/api/tools/qrcode', fixedParams: { action: 'read' }, params: [{ key: 'image_url', label: 'URL Gambar QR', placeholder: 'https://.../qr.png', required: true }] },
+
+  // Cek & Info (9 unique tools)
+  { id: 'jt-cekresi', name: 'Cek Resi Paket', cat: 'cek', catLabel: 'Cek & Info', icon: 'package', method: 'POST', needsKey: true, desc: 'Lacak resi J&T, JNE, SPX, SiCepat, AnterAja, POS, TIKI, dll.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cekresi', params: [{ key: 'resi', label: 'Nomor Resi', placeholder: 'SPXID0123456789', required: true }, { key: 'kurir', label: 'Kurir (opsional, auto-detect)', placeholder: 'spx / jnt / jne / sicepat' }] },
+  { id: 'jt-cekaxis', name: 'Cek Nomor Axis / XL', cat: 'cek', catLabel: 'Cek & Info', icon: 'smartphone', method: 'GET', needsKey: true, desc: 'Cek status paket & masa aktif nomor Axis/XL.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cekaxis', params: [{ key: 'nomor', label: 'Nomor (awalan 62)', placeholder: '62838xxxxxxx', required: true }] },
+  { id: 'jt-cektri', name: 'Cek Nomor Kartu Tri', cat: 'cek', catLabel: 'Cek & Info', icon: 'signal', method: 'GET', needsKey: true, desc: 'Cek status nomor kartu SIM 3 (Tri).', endpoint: _ZAM_MAKER_BASE + '/api/tools/cekkartutri', params: [{ key: 'nomor', label: 'Nomor Tri', placeholder: '0895xxxxxxx', required: true }] },
+  { id: 'jt-urlscan', name: 'URL Security Scan', cat: 'cek', catLabel: 'Cek & Info', icon: 'shield-check', method: 'POST', needsKey: true, desc: 'Pindai keamanan & info analitik sebuah URL.', endpoint: _ZAM_MAKER_BASE + '/api/tools/urlscan', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'jt-cekaislop', name: 'Cek AI Slop Website', cat: 'cek', catLabel: 'Cek & Info', icon: 'bot', method: 'GET', needsKey: true, desc: 'Deteksi indikasi konten AI & skor keaslian website.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cekaislop', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'jt-google', name: 'Google Search + AI', cat: 'cek', catLabel: 'Cek & Info', icon: 'globe', method: 'GET', needsKey: true, desc: 'Cari web, gambar & AI Overview.', endpoint: _ZAM_MAKER_BASE + '/api/tools/google', params: [{ key: 'query', label: 'Kata Kunci', placeholder: 'berita hari ini', required: true }, { key: 'type', label: 'Tipe', type: 'select', options: [{ value: 'web', label: 'Web' }, { value: 'image', label: 'Gambar' }, { value: 'all', label: 'Semua' }], default: 'web' }] },
+  { id: 'jt-genius', name: 'Cari Lirik (Genius)', cat: 'cek', catLabel: 'Cek & Info', icon: 'music', method: 'GET', needsKey: true, desc: 'Cari lirik lagu lengkap via Genius.', endpoint: _ZAM_MAKER_BASE + '/api/tools/genius', params: [{ key: 'query', label: 'Judul Lagu / Artis', placeholder: 'Hindia Evaluasi', required: true }] },
+  { id: 'jt-tempmail', name: 'Temp Mail', cat: 'cek', catLabel: 'Cek & Info', icon: 'mail', method: 'GET', needsKey: true, desc: 'Buat email sementara & cek inbox.', endpoint: _ZAM_MAKER_BASE + '/api/tools/tempmail', params: [{ key: 'action', label: 'Aksi', type: 'select', options: [{ value: 'create', label: 'Buat Email Baru' }, { value: 'inbox', label: 'Cek Inbox' }], default: 'create' }, { key: 'email', label: 'Email (khusus cek inbox)', placeholder: '' }] },
+  { id: 'jt-receivesms', name: 'Receive SMS (OTP)', cat: 'cek', catLabel: 'Cek & Info', icon: 'message-circle', method: 'POST', needsKey: true, desc: 'Nomor virtual sementara untuk terima SMS OTP.', endpoint: _ZAM_MAKER_BASE + '/api/tools/receivesms', params: [{ key: 'action', label: 'Aksi', type: 'select', options: [{ value: 'list', label: 'Daftar Nomor' }, { value: 'messages', label: 'Baca Pesan' }], default: 'list' }, { key: 'number', label: 'Nomor (khusus baca pesan)', placeholder: '+13026187675' }, { key: 'country', label: 'Filter Negara (opsional)', placeholder: '' }] },
+
+  // Dev & APK (4 unique tools)
+  { id: 'jt-web2apk', name: 'Web to APK', cat: 'utilitas', catLabel: 'Utilitas', icon: 'smartphone', method: 'POST', needsKey: true, desc: 'Ubah link website menjadi APK Android.', endpoint: _ZAM_MAKER_BASE + '/api/tools/web2apk', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://bypasszam.web.id', required: true }, { key: 'name', label: 'Nama Aplikasi', placeholder: 'BypassZam', required: true }] },
+  { id: 'jt-web2apk-v2', name: 'Web to APK V2', cat: 'utilitas', catLabel: 'Utilitas', icon: 'cpu', method: 'POST', needsKey: true, desc: 'Pembuat APK Android versi cepat.', endpoint: _ZAM_MAKER_BASE + '/api/tools/web2apk_v2', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://bypasszam.web.id', required: true }, { key: 'name', label: 'Nama Aplikasi', placeholder: 'BypassZam', required: true }] },
+  { id: 'jt-web2apk-dl', name: 'Cek / Download Build APK', cat: 'utilitas', catLabel: 'Utilitas', icon: 'download', method: 'GET', needsKey: true, desc: 'Cek status & download APK dari Build ID.', endpoint: _ZAM_MAKER_BASE + '/api/tools/web2apk_download', params: [{ key: 'build_id', label: 'Build ID', placeholder: 'id build', required: true }] },
+  { id: 'jt-luac', name: 'Lua Compiler / Decompile', cat: 'utilitas', catLabel: 'Utilitas', icon: 'code', method: 'POST', needsKey: true, desc: 'Compile atau decompile source code Lua.', endpoint: _ZAM_MAKER_BASE + '/api/tools/luac', params: [{ key: 'script', label: 'Source Code Lua', placeholder: 'print("hello")', required: true }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'c64', label: 'Compile 64-bit' }, { value: 'c32', label: 'Compile 32-bit' }, { value: 'c51', label: 'Lua 5.1' }, { value: 'decompile', label: 'Decompile' }], default: 'c64' }] },
+
+  // Utilitas (4)
+  { id: 'toqr', name: 'To QR Code', cat: 'utilitas', catLabel: 'Utilitas', icon: 'qr-code', desc: 'Ubah URL atau link gambar menjadi QR Code instan.', endpoint: _ZAM_TOOLS_BASE + '/tools/toqr', params: [{ key: 'url', label: 'URL / Link', placeholder: 'https://bypasszam.web.id', required: true }] },
+  { id: 'ampreset', name: 'AM Preset TikTok', cat: 'utilitas', catLabel: 'Utilitas', icon: 'music', desc: 'Ambil URL preset Alight Motion dari link TikTok.', endpoint: _ZAM_TOOLS_BASE + '/api/ampreset', params: [{ key: 'url', label: 'URL Video TikTok', placeholder: 'https://vt.tiktok.com/...', required: true }] },
+  { id: 'chords', name: 'Chords Search', cat: 'utilitas', catLabel: 'Utilitas', icon: 'search', desc: 'Cari chord / kunci gitar lagu berdasarkan judul.', endpoint: _ZAM_TOOLS_BASE + '/api/chords', params: [{ key: 'q', label: 'Judul Lagu', placeholder: 'amnesia', required: true }] },
+  { id: 'chordsdetail', name: 'Chords Detail', cat: 'utilitas', catLabel: 'Utilitas', icon: 'file-text', desc: 'Ambil lirik & chord lengkap dari URL tab hasil search.', endpoint: _ZAM_TOOLS_BASE + '/api/chordsdetail', params: [{ key: 'detail', label: 'URL Tab Chord', placeholder: 'https://tabs.ultimate-guitar.com/tab/...', required: true }] }
+];
+
+var activeToolCat = 'all';
+var activeToolObj = null;
+var lastToolCopyText = '';
+
+
+function sanitizeZamText(str) {
+  return String(str || '').replace(/n\s*e\s*x\s*a\s*d\s*e\s*v/gi, 'Zam').replace(/n\s*e\s*x\s*a/gi, 'Zam').replace(/@?jerexd[0-9a-z_.-]*|jereapi|barzcodex/gi, 'Zam');
+}
+
+function sanitizeZamData(val) {
+  if (typeof val === 'string') return sanitizeZamText(val);
+  if (Array.isArray(val)) return val.map(sanitizeZamData);
+  if (val && typeof val === 'object') {
+    const out = {};
+    Object.keys(val).forEach(k => {
+      out[k] = sanitizeZamData(val[k]);
+    });
+    return out;
+  }
+  return val;
+}
+
+async function uploadMediaForTool(file) {
+  // Primary: tmpfiles.org (supports images & MP4 videos, returns direct CORS-friendly URL)
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (res.ok && data && data.data && data.data.url) {
+      return String(data.data.url).replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+    }
+  } catch (e) {}
+
+  // Fallback: litterbox.catbox.moe (1h temporary direct link)
+  const fd2 = new FormData();
+  fd2.append('reqtype', 'fileupload');
+  fd2.append('time', '1h');
+  fd2.append('fileToUpload', file);
+  const res2 = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', { method: 'POST', body: fd2 });
+  const text2 = (await res2.text()).trim();
+  if (res2.ok && /^https?:\/\//i.test(text2)) {
+    return text2;
+  }
+  throw new Error('Gagal upload file dari perangkat.');
+}
+
+function renderToolsGrid() {
+  const grid = document.getElementById('toolsGrid');
+  if (!grid) return;
+  const q = (document.getElementById('toolSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = ZAM_TOOLS.filter(t => {
+    if (activeToolCat !== 'all' && t.cat !== activeToolCat) return false;
+    if (!q) return true;
+    return t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q) || t.catLabel.toLowerCase().includes(q);
+  });
+  const badge = document.getElementById('toolsCountBadge');
+  if (badge) badge.textContent = `${filtered.length} Tools`;
+  const allTabBtn = document.querySelector('#toolCatTabs [data-toolcat="all"]');
+  if (allTabBtn) allTabBtn.textContent = `Semua (${ZAM_TOOLS.length})`;
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="col-span-full text-center text-xs text-white/65 py-8">Tool "${escapeChatHtml(q)}" tidak ditemukan.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(t => `
+    <button type="button" data-open-tool="${t.id}" class="tool-card">
+      <div class="tool-card-icon">
+        <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs sm:text-sm font-bold text-white truncate">${escapeChatHtml(t.name)}</div>
+          <span class="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-semibold text-white/80 shrink-0">${escapeChatHtml(t.catLabel)}</span>
+        </div>
+        <div class="text-[11px] text-white/65 mt-1 line-clamp-2 leading-snug">${escapeChatHtml(t.desc)}</div>
+      </div>
+    </button>
+  `).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function openToolRunner(toolId) {
+  const tool = ZAM_TOOLS.find(t => t.id === toolId);
+  if (!tool) return;
+  activeToolObj = tool;
+  document.getElementById('toolListBox')?.classList.add('hidden');
+  document.getElementById('toolRunnerBox')?.classList.remove('hidden');
+  document.getElementById('toolResultWrap')?.classList.add('hidden');
+
+  document.getElementById('runnerTitle').textContent = tool.name;
+  document.getElementById('runnerCatBadge').textContent = tool.catLabel;
+  document.getElementById('runnerDesc').textContent = tool.desc;
+  const iconWrap = document.getElementById('runnerIconWrap');
+  if (iconWrap) iconWrap.innerHTML = `<i data-lucide="${tool.icon}" class="w-5 h-5"></i>`;
+
+  const fields = document.getElementById('runnerFields');
+  const keyBoxHtml = '';
+  fields.innerHTML = keyBoxHtml + tool.params.map(p => {
+    if (p.type === 'select') {
+      return `<div>
+        <label class="block text-[11px] font-semibold text-white/85 mb-1">${escapeChatHtml(p.label)}</label>
+        <select name="${escapeChatHtml(p.key)}" class="auth-input w-full h-11 px-3.5 rounded-2xl text-xs sm:text-sm text-white">
+          ${p.options.map(o => `<option value="${escapeChatHtml(o.value)}" ${o.value === p.default ? 'selected' : ''} style="background:#111114;color:#fff;">${escapeChatHtml(o.label)}</option>`).join('')}
+        </select>
+      </div>`;
+    }
+    const showUpload = tool.mediaType && /^(url|image|image1|image2|media|pp|avatar|photo|gambar|bg|profilePhoto|mainPhoto|imgUrl|background|image_url|audio_url)$/i.test(p.key);
+    const acceptAttr = tool.mediaType === 'video' ? 'video/*' : (tool.mediaType === 'file' ? '*/*' : 'image/*');
+    const uploadLabel = tool.mediaType === 'video' ? 'Upload Video dari Galeri / Internal' : (tool.mediaType === 'file' ? 'Upload File dari Internal (PDF/Doc/Audio)' : 'Upload Foto dari Galeri / Internal');
+    return `<div class="space-y-2">
+      <label class="block text-[11px] font-semibold text-white/85">${escapeChatHtml(p.label)}${p.required ? ' *' : ''}</label>
+      ${showUpload ? `
+        <label class="w-full h-11 px-4 rounded-2xl glass-soft border border-dashed border-white/35 flex items-center justify-center gap-2 text-xs font-semibold text-white cursor-pointer hover:bg-white/15 transition">
+          <i data-lucide="${tool.mediaType === 'video' ? 'video' : 'image-plus'}" class="w-4 h-4"></i>
+          <span class="tool-upload-label">${uploadLabel}</span>
+          <input type="file" accept="${acceptAttr}" data-tool-upload-target="${escapeChatHtml(p.key)}" class="hidden" />
+        </label>
+        <div class="text-[10px] text-white/55 text-center">atau tempel URL langsung di bawah</div>
+      ` : ''}
+      <input name="${escapeChatHtml(p.key)}" type="text" ${p.required ? 'required' : ''} placeholder="${escapeChatHtml(p.placeholder || '')}" class="auth-input w-full h-11 px-4 rounded-2xl text-xs sm:text-sm text-white" />
+    </div>`;
+  }).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function renderJsonSmartly(data, container) {
+  const rows = [];
+  const images = [];
+
+  function walk(obj, prefix = '') {
+    if (obj === null || obj === undefined) return;
+    if (typeof obj === 'string' || typeof obj === 'number' || typeof obj === 'boolean') {
+      const valStr = String(obj);
+      if (/^https?:\/\/.+\.(png|jpg|jpeg|webp|gif)(\?.*)?$/i.test(valStr) || (/(avatar|image|photo|banner|screenshot|url_image|result_url)/i.test(prefix) && /^https?:\/\//i.test(valStr))) {
+        images.push({ label: prefix || 'Gambar', url: valStr });
+      } else {
+        rows.push({ k: prefix.replace(/[._]/g, ' '), v: valStr });
+      }
+      return;
+    }
+    if (Array.isArray(obj)) {
+      if (obj.length <= 12) {
+        obj.forEach((item, i) => walk(item, `${prefix}[${i + 1}]`));
+      } else {
+        rows.push({ k: prefix, v: `${obj.length} item` });
+      }
+      return;
+    }
+    Object.keys(obj).forEach(k => {
+      const nextKey = prefix ? `${prefix}.${k}` : k;
+      if (rows.length + images.length < 40) walk(obj[k], nextKey);
+    });
+  }
+
+  walk(data, '');
+  let html = '';
+  if (images.length) {
+    html += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">` +
+      images.map(im => `<a href="${escapeChatHtml(im.url)}" target="_blank" rel="noopener noreferrer" class="block rounded-2xl overflow-hidden border border-white/20 bg-black/30"><img src="${escapeChatHtml(im.url)}" alt="${escapeChatHtml(im.label)}" class="w-full max-h-64 object-contain" /></a>`).join('') +
+      `</div>`;
+  }
+  if (rows.length) {
+    html += `<div class="space-y-1.5">` +
+      rows.map(r => `<div class="tool-kv-row"><span class="tool-kv-key">${escapeChatHtml(r.k || 'hasil')}</span><span class="tool-kv-val">${escapeChatHtml(r.v)}</span></div>`).join('') +
+      `</div>`;
+  }
+  html += `<details class="mt-2"><summary class="cursor-pointer text-[11px] text-white/60 hover:text-white">Lihat JSON Mentah</summary><pre class="mt-2 p-3 rounded-xl bg-black/45 border border-white/15 text-[10px] overflow-x-auto text-white/85 whitespace-pre-wrap break-all">${escapeChatHtml(JSON.stringify(data, null, 2))}</pre></details>`;
+  container.innerHTML = html;
+}
+
+function setupToolsHub() {
+  const searchInp = document.getElementById('toolSearchInput');
+  const catTabs = document.getElementById('toolCatTabs');
+  const grid = document.getElementById('toolsGrid');
+  const backBtn = document.getElementById('toolBackBtn');
+  const form = document.getElementById('toolRunForm');
+  const copyBtn = document.getElementById('toolCopyResultBtn');
+
+  searchInp?.addEventListener('input', renderToolsGrid);
+
+  catTabs?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-toolcat]');
+    if (!b) return;
+    activeToolCat = b.dataset.toolcat;
+    catTabs.querySelectorAll('.st-tab').forEach(el => el.classList.toggle('active', el === b));
+    renderToolsGrid();
+  });
+
+  grid?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-open-tool]');
+    if (card) openToolRunner(card.dataset.openTool);
+  });
+
+  document.getElementById('runnerFields')?.addEventListener('change', async (e) => {
+    const fileInp = e.target.closest('[data-tool-upload-target]');
+    if (!fileInp) return;
+    const file = fileInp.files && fileInp.files[0];
+    if (!file) return;
+    const targetKey = fileInp.dataset.toolUploadTarget;
+    const textInp = form?.querySelector(`input[name="${targetKey}"]`);
+    const labelSpan = fileInp.closest('label')?.querySelector('.tool-upload-label');
+    const origText = labelSpan ? labelSpan.textContent : '';
+    if (labelSpan) labelSpan.textContent = 'Mengupload file...';
+    const submitBtn = document.getElementById('toolSubmitBtn');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const publicUrl = await uploadMediaForTool(file);
+      if (textInp) textInp.value = publicUrl;
+      if (labelSpan) labelSpan.textContent = `Siap: ${file.name.slice(0, 22)}`;
+      showToast('File berhasil diupload! Klik Jalankan Tool.');
+    } catch (err) {
+      if (labelSpan) labelSpan.textContent = origText || 'Upload ulang';
+      showToast('Gagal upload file. Coba file lebih kecil atau tempel URL.');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  backBtn?.addEventListener('click', () => {
+    document.getElementById('toolRunnerBox')?.classList.add('hidden');
+    document.getElementById('toolListBox')?.classList.remove('hidden');
+    activeToolObj = null;
+  });
+
+  copyBtn?.addEventListener('click', () => {
+    if (!lastToolCopyText) return;
+    try {
+      navigator.clipboard.writeText(lastToolCopyText);
+      showToast('Hasil berhasil disalin!');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = lastToolCopyText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Hasil berhasil disalin!');
+    }
+  });
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!activeToolObj) return;
+    const btn = document.getElementById('toolSubmitBtn');
+    const wrap = document.getElementById('toolResultWrap');
+    const body = document.getElementById('toolResultBody');
+    const label = document.getElementById('toolResultLabel');
+    const openBtn = document.getElementById('toolOpenResultBtn');
+
+    const fd = new FormData(form);
+    const payload = {};
+    if (activeToolObj.fixedParams) {
+      Object.entries(activeToolObj.fixedParams).forEach(([k, v]) => { payload[k] = v; });
+    }
+    // apikey disuntikkan otomatis oleh Cloudflare Worker (aman untuk publik)
+    activeToolObj.params.forEach(p => {
+      const val = String(fd.get(p.key) || '').trim();
+      if (val) payload[p.key] = val;
+    });
+
+    const isPost = activeToolObj.method === 'POST';
+    const qs = new URLSearchParams(payload);
+    const fullUrl = isPost ? activeToolObj.endpoint : `${activeToolObj.endpoint}?${qs.toString()}`;
+    const fetchOpts = isPost
+      ? { method: 'POST', body: new URLSearchParams(payload) }
+      : { method: 'GET' };
+
+    btn.disabled = true;
+    btn.innerHTML = `<span>Memproses...</span>`;
+    wrap.classList.remove('hidden');
+    label.textContent = 'Memproses permintaan...';
+    openBtn.classList.add('hidden');
+    body.innerHTML = `<div class="text-white/70 text-xs py-3">Memproses permintaan...</div>`;
+
+    try {
+      const res = await fetch(fullUrl, fetchOpts);
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      if (ctype.startsWith('image/')) {
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        lastToolCopyText = objUrl;
+        label.textContent = 'Gambar Berhasil';
+        openBtn.href = objUrl;
+        openBtn.download = `${activeToolObj.id || 'zam-hasil'}`;
+        openBtn.classList.remove('hidden');
+        body.innerHTML = `<div class="rounded-2xl overflow-hidden border border-white/20 bg-black/30 p-2 text-center"><img src="${objUrl}" alt="Hasil" class="max-h-80 mx-auto object-contain rounded-xl" /></div>`;
+      } else if (ctype.startsWith('audio/')) {
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        lastToolCopyText = objUrl;
+        label.textContent = 'Audio Berhasil';
+        openBtn.href = objUrl;
+        openBtn.download = `${activeToolObj.id || 'zam-audio'}.mp3`;
+        openBtn.classList.remove('hidden');
+        body.innerHTML = `<audio src="${objUrl}" controls class="w-full"></audio>`;
+      } else if (ctype.includes('pdf') || ctype.includes('octet-stream') || ctype.includes('officedocument')) {
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        lastToolCopyText = objUrl;
+        label.textContent = 'File Siap Diunduh';
+        openBtn.href = objUrl;
+        openBtn.download = `${activeToolObj.id || 'zam-file'}`;
+        openBtn.classList.remove('hidden');
+        body.innerHTML = `<div class="py-3 text-center"><a href="${objUrl}" download="${activeToolObj.id || 'zam-file'}" class="btn-white inline-flex items-center gap-2 px-5 h-10 rounded-full text-xs font-bold">Download Hasil File</a></div>`;
+      } else if (ctype.startsWith('video/')) {
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        lastToolCopyText = objUrl;
+        label.textContent = 'Video Berhasil';
+        openBtn.href = objUrl;
+        openBtn.download = `${activeToolObj.id || 'zam-hasil'}.mp4`;
+        openBtn.classList.remove('hidden');
+        body.innerHTML = `<div class="rounded-2xl overflow-hidden border border-white/20 bg-black/30 p-2 text-center"><video src="${objUrl}" controls playsinline class="max-h-80 mx-auto rounded-xl"></video></div>`;
+      } else {
+        const text = await res.text();
+        let parsed = null;
+        try { parsed = JSON.parse(text); } catch (err) {}
+        if (parsed !== null) {
+          const cleanParsed = sanitizeZamData(parsed);
+          lastToolCopyText = JSON.stringify(cleanParsed, null, 2);
+          label.textContent = res.ok ? 'Hasil Berhasil' : `Respon (${res.status})`;
+          openBtn.classList.add('hidden');
+          renderJsonSmartly(cleanParsed, body);
+        } else {
+          const cleanText = sanitizeZamText(text);
+          lastToolCopyText = cleanText;
+          label.textContent = res.ok ? 'Hasil' : `Gagal (${res.status})`;
+          openBtn.classList.add('hidden');
+          body.innerHTML = `<pre class="p-3 rounded-xl bg-black/45 border border-white/15 text-[11px] whitespace-pre-wrap break-all">${escapeChatHtml(cleanText.slice(0, 4000))}</pre>`;
+        }
+      }
+    } catch (err) {
+      lastToolCopyText = '';
+      label.textContent = 'Gagal Memproses';
+      openBtn.href = '#';
+      openBtn.classList.add('hidden');
+      body.innerHTML = `<div class="text-red-200 text-xs leading-relaxed">Permintaan tidak dapat diproses saat ini. Pastikan koneksi internet aktif atau coba file/link lain, lalu tekan <b>Jalankan Tool</b> kembali.</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Jalankan Tool</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+  });
+
+  renderToolsGrid();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupToolsHub);
+} else {
+  setupToolsHub();
 }

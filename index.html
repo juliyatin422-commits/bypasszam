@@ -64,6 +64,17 @@
         </div>
       </button>
 
+      <!-- Menu Tools (Gratis / Glassmorphism) -->
+      <button type="button" data-nav="tools" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border bg-transparent border-transparent text-white/65 hover:bg-white/5">
+        <span class="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+        </span>
+        <span class="min-w-0">
+          <span class="block leading-tight">Tools</span>
+          <span class="block text-[11px] text-white/50 truncate">120+ tools gratis siap pakai</span>
+        </span>
+      </button>
+
       <!-- Menu 2: Allowed Links -->
       <button type="button" data-nav="chat" class="nav-item w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left text-sm font-medium transition border bg-transparent border-transparent text-white/65 hover:bg-white/5">
         <span class="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
@@ -484,6 +495,93 @@
       </div>
     </section>
 
+
+    <!-- ==================== VIEW 4: TOOLS (27 Tools Gratis Zam) ==================== -->
+    <section id="viewTools" class="hidden fade-in w-full max-w-5xl mx-auto space-y-4">
+      <div class="liquid-glass rounded-[28px] p-4 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shrink-0">
+              <i data-lucide="layout-grid" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-white leading-tight">Menu Tools</h2>
+              <p class="text-[11px] sm:text-xs text-white/70">120+ tools gratis siap pakai dari Zam (Maker, PDF, AI, Stalker, Cek Resi & lainnya).</p>
+            </div>
+          </div>
+          <span id="toolsCountBadge" class="px-3 py-1 rounded-full bg-white/12 border border-white/25 text-[11px] font-semibold text-white">77 Tools</span>
+        </div>
+
+        <!-- Tool Runner View (hidden until a tool is picked) -->
+        <div id="toolRunnerBox" class="hidden space-y-4">
+          <button id="toolBackBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-soft text-xs font-semibold text-white hover:bg-white/20 transition">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>Semua Tools</span>
+          </button>
+
+          <div class="glass-soft rounded-2xl p-4 sm:p-5 space-y-4 border border-white/20">
+            <div class="flex items-start gap-3">
+              <div id="runnerIconWrap" class="w-11 h-11 rounded-2xl bg-white text-black flex items-center justify-center shrink-0">
+                <i data-lucide="sparkles" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 id="runnerTitle" class="text-base font-bold text-white">Tool</h3>
+                  <span id="runnerCatBadge" class="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-semibold text-white">Kategori</span>
+                </div>
+                <p id="runnerDesc" class="text-xs text-white/75 mt-1"></p>
+              </div>
+            </div>
+
+            <form id="toolRunForm" class="space-y-3">
+              <div id="runnerFields" class="space-y-3"></div>
+              <button id="toolSubmitBtn" type="submit" class="btn-white w-full h-11 rounded-2xl text-sm font-bold flex items-center justify-center gap-2">
+                <i data-lucide="play" class="w-4 h-4"></i>
+                <span>Jalankan Tool</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Tool Result Box -->
+          <div id="toolResultWrap" class="hidden glass-soft rounded-2xl p-4 sm:p-5 space-y-3 border border-white/20">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-bold text-white flex items-center gap-2">
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-300"></i>
+                <span id="toolResultLabel">Hasil</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="toolCopyResultBtn" type="button" class="px-3 py-1 rounded-full glass-soft text-[11px] font-semibold text-white hover:bg-white/20">Salin</button>
+                <a id="toolOpenResultBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1 rounded-full bg-white text-black text-[11px] font-bold">Buka</a>
+              </div>
+            </div>
+            <div id="toolResultBody" class="space-y-3 text-xs text-white"></div>
+          </div>
+        </div>
+
+        <!-- Tool Directory View -->
+        <div id="toolListBox" class="space-y-3.5">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-white/60 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="toolSearchInput" type="text" placeholder="Cari tools (cth: remove bg, stalker ml, qr, chords, remini)..." class="auth-input w-full h-10 pl-10 pr-4 rounded-2xl text-xs sm:text-sm text-white" />
+          </div>
+
+          <div id="toolCatTabs" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button type="button" data-toolcat="all" class="st-tab active">Semua</button>
+            <button type="button" data-toolcat="maker" class="st-tab">Maker (50)</button>
+            <button type="button" data-toolcat="pdf" class="st-tab">PDF</button>
+            <button type="button" data-toolcat="gambar" class="st-tab">Gambar &amp; AI</button>
+            <button type="button" data-toolcat="audio" class="st-tab">Audio &amp; AI</button>
+            <button type="button" data-toolcat="stalker" class="st-tab">Stalker</button>
+            <button type="button" data-toolcat="cek" class="st-tab">Cek &amp; Info</button>
+            <button type="button" data-toolcat="ss" class="st-tab">Screenshot</button>
+            <button type="button" data-toolcat="utilitas" class="st-tab">Utilitas</button>
+          </div>
+
+          <div id="toolsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
 
@@ -499,8 +597,8 @@
       <span>Chat</span>
     </button>
 
-    <button id="centerActionBtn" type="button" aria-label="Aksi Cepat Bypass" class="fnav-center-btn">
-      <i data-lucide="zap" class="w-5 h-5"></i>
+    <button id="centerActionBtn" type="button" aria-label="Menu Tools" title="Menu Tools" class="fnav-center-btn">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i>
     </button>
 
     <button type="button" data-fnav="allowed" class="fnav-item">
