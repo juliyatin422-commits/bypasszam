@@ -1,4 +1,57 @@
 
+// === Dukungan Full CSS Block (@keyframes, ::before, ::after) dari /setadminzam ===
+const _injectedShopCssMap = new Set();
+
+function isFullCssBlock(code) {
+  const s = String(code || '');
+  return s.includes('{') && s.includes('}');
+}
+
+function sanitizeFullCssBlock(raw) {
+  return String(raw || '')
+    .replace(/<\/?style[^>]*>/gi, '')
+    .replace(/<\/?script[^>]*>/gi, '')
+    .replace(/@import\b[^;]*;?/gi, '')
+    .replace(/javascript\s*:/gi, '')
+    .replace(/expression\s*\(/gi, '')
+    .replace(/behavior\s*:/gi, '')
+    .replace(/url\s*\(/gi, '')
+    .replace(/[<>]/g, '')
+    .trim();
+}
+
+function extractPrimaryCssClass(raw) {
+  const cleaned = String(raw || '').replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/gi, '');
+  const m = cleaned.match(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/);
+  return m ? m[1] : '';
+}
+
+function ensureShopCssInjected(rawCss) {
+  if (!isFullCssBlock(rawCss)) return '';
+  const safe = sanitizeFullCssBlock(rawCss);
+  if (!safe) return '';
+  const cls = extractPrimaryCssClass(safe);
+  const key = 'bz-dyn-' + (cls || String(safe.length));
+  if (!_injectedShopCssMap.has(key) && typeof document !== 'undefined' && document.head) {
+    const st = document.createElement('style');
+    st.setAttribute('data-bz-shop-css', key);
+    st.textContent = safe;
+    document.head.appendChild(st);
+    _injectedShopCssMap.add(key);
+  }
+  return cls;
+}
+
+
+function getBorderImgUrl(code) {
+  const s = String(code || '').trim();
+  if (!s.toLowerCase().startsWith('img:')) return '';
+  const url = s.slice(4).trim();
+  if (/^https?:\/\//i.test(url) || /^borders\/[a-zA-Z0-9_.-]+\.(png|webp|gif)$/i.test(url)) return url;
+  return '';
+}
+
+
 const BZ_BORDER_PRESETS = {
   'tengkorak-neon': { top: '💀', bl: '🦴', br: '🦴', dots: true },
   'royal-crown': { top: '👑', bl: '✦', br: '✦', dots: true },
@@ -2545,16 +2598,23 @@ function renderChatMessages() {
     const crownPrefix = rSlug === 'developer' ? '💻 ' : rSlug === 'admin' ? '👑 ' : rSlug === 'mythic' ? '🔥 ' : rSlug === 'legend' ? '💎 ' : rSlug === 'vip' ? '⭐ ' : rSlug === 'premium_trial' ? '✦ ' : rSlug === 'premium' ? '◆ ' : '';
 
     const pSlug = getPresetSlug(m.border_code);
-    const cBorder = (!pSlug && m.border_code) ? sanitizeCssCode(m.border_code) : '';
-    const cBubble = (!isStickerMsg && m.bubble_code) ? sanitizeCssCode(m.bubble_code) : '';
+    const imgBorderUrl = getBorderImgUrl(m.border_code);
+    const dynBorderCls = (!pSlug && !imgBorderUrl && isFullCssBlock(m.border_code)) ? ensureShopCssInjected(m.border_code) : '';
+    const dynBubbleCls = (!isStickerMsg && isFullCssBlock(m.bubble_code)) ? ensureShopCssInjected(m.bubble_code) : '';
+    const cBorder = (!pSlug && !imgBorderUrl && !dynBorderCls && m.border_code) ? sanitizeCssCode(m.border_code) : '';
+    const cBubble = (!isStickerMsg && !dynBubbleCls && m.bubble_code) ? sanitizeCssCode(m.bubble_code) : '';
     const cBadge = m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '';
-    const avWrapCls = pSlug ? `role-avatar-wrap bz-frame bz-frame-${pSlug}` : `role-avatar-wrap role-ring-${rSlug}`;
+    const avWrapCls = imgBorderUrl
+      ? 'role-avatar-wrap bz-img-frame'
+      : (dynBorderCls ? `role-avatar-wrap ${escapeChatHtml(dynBorderCls)}` : (pSlug ? `role-avatar-wrap bz-frame bz-frame-${pSlug}` : `role-avatar-wrap role-ring-${rSlug}`));
+    const avInner = imgBorderUrl
+      ? `${avHtml.replace('<img ', '<img class="bz-av-inner" ')}<img src="${escapeChatHtml(imgBorderUrl)}" alt="" class="bz-frame-overlay" />`
+      : `${avHtml}${pSlug ? renderPresetOrnaments(pSlug) : ''}`;
 
     return `
       <div class="flex items-start gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
         <div class="${avWrapCls}" ${cBorder ? `style="${escapeChatHtml(cBorder)}"` : ''}>
-          ${avHtml}
-          ${pSlug ? renderPresetOrnaments(pSlug) : ''}
+          ${avInner}
         </div>
         <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
           <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
@@ -2563,7 +2623,7 @@ function renderChatMessages() {
             ${cBadge}
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
           </div>
-          <div class="chat-bubble bubble-${rSlug} ${isStickerMsg ? 'is-sticker' : ''}" ${cBubble ? `style="${escapeChatHtml(cBubble)}"` : ''}>
+          <div class="chat-bubble bubble-${rSlug} ${dynBubbleCls ? escapeChatHtml(dynBubbleCls) : ''} ${isStickerMsg ? 'is-sticker' : ''}" ${cBubble ? `style="${escapeChatHtml(cBubble)}"` : ''}>
             ${replyHtml}
             ${textHtml}
             ${imgHtml}
@@ -3798,7 +3858,7 @@ function getEquippedShopCode(cat) {
   if (!id) return '';
   const item = shopItemsCache.find(it => String(it.id) === String(id));
   if (!item) return '';
-  return (cat === 'lainnya' || String(item.code || '').trim().toLowerCase().startsWith('preset:')) ? String(item.code || '').trim() : sanitizeCssCode(item.code);
+  return (cat === 'lainnya' || (isFullCssBlock(item.code) || String(item.code || '').trim().toLowerCase().startsWith('preset:') || String(item.code || '').trim().toLowerCase().startsWith('img:'))) ? String(item.code || '').trim() : sanitizeCssCode(item.code);
 }
 
 function updateSaldoUI() {
@@ -3915,12 +3975,21 @@ function renderShopItems() {
     const isEquipped = String(equippedId) === String(it.id);
     const safe = sanitizeCssCode(it.code);
     const bpSlug = it.category === 'border' ? getPresetSlug(it.code) : '';
+    const bpImg = it.category === 'border' ? getBorderImgUrl(it.code) : '';
+    const bpDyn = (it.category === 'border' && !bpSlug && !bpImg && isFullCssBlock(it.code)) ? ensureShopCssInjected(it.code) : '';
+    const bbDyn = (it.category === 'bubble' && isFullCssBlock(it.code)) ? ensureShopCssInjected(it.code) : '';
     const previewHtml = it.category === 'border'
-      ? (bpSlug
-          ? `<div class="w-12 h-12 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-frame bz-frame-${bpSlug}"><span class="bz-fb w-full h-full flex items-center justify-center bg-black/90 rounded-full">ZA</span>${renderPresetOrnaments(bpSlug)}</div>`
+      ? (bpImg
+          ? `<div class="w-12 h-12 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-img-frame"><span class="bz-fb bg-black/90 rounded-full flex items-center justify-center">ZA</span><img src="${escapeChatHtml(bpImg)}" alt="" class="bz-frame-overlay" /></div>`
+          : bpDyn
+            ? `<div class="w-12 h-12 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 ${escapeChatHtml(bpDyn)}"><span class="relative z-10 w-full h-full bg-black/90 rounded-full flex items-center justify-center">ZA</span></div>`
+          : bpSlug
+            ? `<div class="w-12 h-12 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-frame bz-frame-${bpSlug}"><span class="bz-fb w-full h-full flex items-center justify-center bg-black/90 rounded-full">ZA</span>${renderPresetOrnaments(bpSlug)}</div>`
           : `<div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0" style="${escapeChatHtml(safe)}">ZA</div>`)
       : it.category === 'bubble'
-        ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`
+        ? (bbDyn
+            ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate ${escapeChatHtml(bbDyn)}">Halo chat!</div>`
+            : `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`)
         : `<span class="custom-badge-pill">${escapeChatHtml(String(it.code || '').slice(0, 22))}</span>`;
 
     const btnHtml = isEquipped
