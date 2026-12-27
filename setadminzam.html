@@ -355,6 +355,15 @@
         </div>
 
         <div>
+          <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/25 text-xs font-semibold text-white cursor-pointer transition">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span id="shopUploadBtnText">Upload Border PNG / GIF dari HP (otomatis ke Code)</span>
+            <input id="shopFileUploadInput" type="file" accept="image/png,image/gif,image/webp,image/jpeg" class="hidden" />
+          </label>
+          <span class="block text-[10px] text-white/45 mt-1">Disimpan <b>permanen</b> langsung ke database Supabase (tanpa expired, tanpa upload GitHub). GIF maks. 800 KB; PNG/WebP otomatis dikompres 192×192.</span>
+        </div>
+
+        <div>
           <label for="shopItemCode" class="block text-[11px] uppercase tracking-[0.12em] text-white/55 mb-1">Code (Bisa Full CSS @keyframes, preset:tengkorak-neon, img:borders/galaksi.png, atau CSS 1 baris)</label>
           <textarea id="shopItemCode" rows="3" required placeholder="cth: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65); background: linear-gradient(135deg,#082f49,#0f172a);" class="glass-input w-full p-3 rounded-xl text-xs font-mono text-white placeholder:text-white/30"></textarea>
         </div>
@@ -684,7 +693,7 @@
         shopPrevAv.className = `w-11 h-11 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 ${cls}`;
         shopPrevAv.innerHTML = '<span style="position:relative;z-index:2;width:100%;height:100%;border-radius:9999px;background:#111;display:flex;align-items:center;justify-content:center;">Z</span>';
       } else if (cat === 'border' && raw.toLowerCase().startsWith('img:')) {
-        const u = raw.slice(4).trim();
+        let u = raw.slice(4).trim(); if (/^borders\//i.test(u)) u = '/' + u;
         shopPrevAv.setAttribute('style', 'position:relative;overflow:visible;background:transparent;');
         shopPrevAv.innerHTML = `<span style="width:82%;height:82%;border-radius:9999px;background:#111;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;position:relative;z-index:1;">Z</span><img src="${escH(u)}" alt="" style="position:absolute;top:50%;left:50%;width:132%;height:132%;transform:translate(-50%,-50%);object-fit:contain;pointer-events:none;z-index:4;max-width:none;" />`;
       } else {
@@ -768,6 +777,72 @@
       } catch (e) {
         shopAdminList.innerHTML = '<div class="text-white/45 py-3 text-center">Gagal memuat item toko. Pastikan supabase-saldo-shop.sql sudah dijalankan.</div>';
       }
+    }
+
+
+    // Upload border PNG/GIF langsung dari HP pakai tmpfiles.org (fallback litterbox.catbox.moe)
+    async function uploadBorderToTmpFiles(file) {
+      if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) {
+        if (file.size > 850 * 1024) {
+          throw new Error('Ukuran GIF terlalu besar (maks. 800 KB) agar tetap ringan di database.');
+        }
+        return await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ''));
+          r.onerror = () => reject(new Error('Gagal membaca file GIF.'));
+          r.readAsDataURL(file);
+        });
+      }
+      // PNG / WebP / JPG -> kompres 192x192 WebP transparan permanen
+      return await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = 192;
+            c.height = 192;
+            const ctx = c.getContext('2d');
+            ctx.clearRect(0, 0, 192, 192);
+            const ratio = Math.min(192 / img.width, 192 / img.height);
+            const nw = img.width * ratio;
+            const nh = img.height * ratio;
+            ctx.drawImage(img, (192 - nw) / 2, (192 - nh) / 2, nw, nh);
+            resolve(c.toDataURL('image/webp', 0.85));
+          };
+          img.onerror = () => reject(new Error('File gambar tidak valid.'));
+          img.src = r.result;
+        };
+        r.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+        r.readAsDataURL(file);
+      });
+    }
+
+    const shopFileUploadInput = document.getElementById('shopFileUploadInput');
+    const shopUploadBtnText = document.getElementById('shopUploadBtnText');
+    if (shopFileUploadInput) {
+      shopFileUploadInput.addEventListener('change', async () => {
+        const file = shopFileUploadInput.files && shopFileUploadInput.files[0];
+        if (!file) return;
+        const origTxt = shopUploadBtnText ? shopUploadBtnText.textContent : '';
+        if (shopUploadBtnText) shopUploadBtnText.textContent = 'Mengupload...';
+        try {
+          const url = await uploadBorderToTmpFiles(file);
+          shopItemCat.value = 'border';
+          shopItemCode.value = 'img:' + url;
+          if (!shopItemName.value.trim()) {
+            shopItemName.value = file.name.replace(/\.(png|gif|webp|jpe?g)$/i, '').replace(/[-_]+/g, ' ').trim();
+          }
+          updateShopPreview();
+          showShopFb('Siap disimpan permanen! Data gambar sudah terisi di kolom Code — tinggal klik Tambah ke Toko.', false);
+          showToast('Border ter-upload!');
+        } catch (err) {
+          showShopFb(err.message || 'Gagal upload border.', true);
+        } finally {
+          if (shopUploadBtnText) shopUploadBtnText.textContent = origTxt || 'Upload Border PNG / GIF dari HP (otomatis ke Code)';
+          shopFileUploadInput.value = '';
+        }
+      });
     }
 
     if (shopItemForm) {
