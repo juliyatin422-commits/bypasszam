@@ -1,3 +1,25 @@
+
+const BZ_BORDER_PRESETS = {
+  'tengkorak-neon': { top: '💀', bl: '🦴', br: '🦴', dots: true },
+  'royal-crown': { top: '👑', bl: '✦', br: '✦', dots: true },
+  'inferno-flame': { top: '🔥', bl: '⚡', br: '⚡', dots: true },
+  'frost-cyber': { top: '❄️', bl: '💎', br: '💎', dots: true },
+  'void-galaxy': { top: '🪐', bl: '✨', br: '✨', dots: true }
+};
+
+function getPresetSlug(code) {
+  const s = String(code || '').trim().toLowerCase();
+  if (!s.startsWith('preset:')) return '';
+  const slug = s.slice(7).trim();
+  return BZ_BORDER_PRESETS[slug] ? slug : '';
+}
+
+function renderPresetOrnaments(slug) {
+  const p = BZ_BORDER_PRESETS[slug];
+  if (!p) return '';
+  return `<i class="bz-orn bz-orn-top">${p.top}</i><i class="bz-orn bz-orn-bl">${p.bl}</i><i class="bz-orn bz-orn-br">${p.br}</i>${p.dots ? '<i class="bz-dot-l"></i><i class="bz-dot-b"></i>' : ''}`;
+}
+
 window.walletState = window.walletState || { saldo: 0, bonus_limit: 0, owned_items: [], equipped_border: '', equipped_bubble: '', equipped_other: '' };
 var walletState = window.walletState;
 function refreshIcons() {
@@ -2522,14 +2544,17 @@ function renderChatMessages() {
     const canDelete = isMe || myRole === 'admin';
     const crownPrefix = rSlug === 'developer' ? '💻 ' : rSlug === 'admin' ? '👑 ' : rSlug === 'mythic' ? '🔥 ' : rSlug === 'legend' ? '💎 ' : rSlug === 'vip' ? '⭐ ' : rSlug === 'premium_trial' ? '✦ ' : rSlug === 'premium' ? '◆ ' : '';
 
-    const cBorder = m.border_code ? sanitizeCssCode(m.border_code) : '';
+    const pSlug = getPresetSlug(m.border_code);
+    const cBorder = (!pSlug && m.border_code) ? sanitizeCssCode(m.border_code) : '';
     const cBubble = (!isStickerMsg && m.bubble_code) ? sanitizeCssCode(m.bubble_code) : '';
     const cBadge = m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '';
+    const avWrapCls = pSlug ? `role-avatar-wrap bz-frame bz-frame-${pSlug}` : `role-avatar-wrap role-ring-${rSlug}`;
 
     return `
       <div class="flex items-start gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
-        <div class="role-avatar-wrap role-ring-${rSlug}" ${cBorder ? `style="${escapeChatHtml(cBorder)}"` : ''}>
+        <div class="${avWrapCls}" ${cBorder ? `style="${escapeChatHtml(cBorder)}"` : ''}>
           ${avHtml}
+          ${pSlug ? renderPresetOrnaments(pSlug) : ''}
         </div>
         <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
           <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
@@ -3773,7 +3798,7 @@ function getEquippedShopCode(cat) {
   if (!id) return '';
   const item = shopItemsCache.find(it => String(it.id) === String(id));
   if (!item) return '';
-  return cat === 'lainnya' ? String(item.code || '').trim() : sanitizeCssCode(item.code);
+  return (cat === 'lainnya' || String(item.code || '').trim().toLowerCase().startsWith('preset:')) ? String(item.code || '').trim() : sanitizeCssCode(item.code);
 }
 
 function updateSaldoUI() {
@@ -3889,8 +3914,11 @@ function renderShopItems() {
     const isOwned = owned.includes(String(it.id));
     const isEquipped = String(equippedId) === String(it.id);
     const safe = sanitizeCssCode(it.code);
+    const bpSlug = it.category === 'border' ? getPresetSlug(it.code) : '';
     const previewHtml = it.category === 'border'
-      ? `<div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0" style="${escapeChatHtml(safe)}">Z</div>`
+      ? (bpSlug
+          ? `<div class="w-12 h-12 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-frame bz-frame-${bpSlug}"><span class="bz-fb w-full h-full flex items-center justify-center bg-black/90 rounded-full">ZA</span>${renderPresetOrnaments(bpSlug)}</div>`
+          : `<div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0" style="${escapeChatHtml(safe)}">ZA</div>`)
       : it.category === 'bubble'
         ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`
         : `<span class="custom-badge-pill">${escapeChatHtml(String(it.code || '').slice(0, 22))}</span>`;
