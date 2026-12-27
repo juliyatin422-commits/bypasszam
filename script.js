@@ -1,3 +1,13 @@
+window.walletState = window.walletState || { saldo: 0, bonus_limit: 0, owned_items: [], equipped_border: '', equipped_bubble: '', equipped_other: '' };
+var walletState = window.walletState;
+function refreshIcons() {
+  try {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  } catch (e) {}
+}
+
 /* Supabase key-safe helpers */
 function cleanSupabaseUrl(u) {
   return String(u || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
@@ -21,7 +31,7 @@ const UI_THEME_KEY = 'bypasszamz_ui_theme_v1';
 
 function canUseLiquidGlass(roleObj) {
   const r = roleObj || loadUserRole();
-  return r.role === 'premium' || r.role === 'premium_trial' || r.role === 'admin';
+  return ['premium', 'premium_trial', 'vip', 'legend', 'mythic', 'admin', 'developer'].includes(r.role);
 }
 
 function getPreferredTheme(roleObj) {
@@ -242,7 +252,8 @@ function getRemainingLimit() {
   if (r.isUnlimited) return Infinity;
   const maxLim = Number.isFinite(r.dailyLimit) && r.dailyLimit > 0 ? r.dailyLimit : DAILY_LIMIT_MAX;
   const info = loadDailyLimit();
-  return Math.max(0, maxLim - info.used);
+  const bonus = (typeof getWalletBonusLimit === 'function') ? getWalletBonusLimit() : 0;
+  return Math.max(0, maxLim - info.used) + Math.max(0, bonus);
 }
 
 function consumeDailyLimit() {
@@ -256,14 +267,20 @@ function consumeDailyLimit() {
   if (info.used < maxLim) {
     info.used += 1;
     saveDailyLimit(info);
+  } else if (typeof consumeWalletBonusLimit === 'function') {
+    consumeWalletBonusLimit();
   }
   updateLimitUI();
 }
 
 function getRoleIconName(role) {
+  if (role === 'developer') return 'terminal';
   if (role === 'admin') return 'shield-check';
-  if (role === 'premium') return 'crown';
+  if (role === 'mythic') return 'flame';
+  if (role === 'legend') return 'gem';
+  if (role === 'vip') return 'star';
   if (role === 'premium_trial') return 'sparkles';
+  if (role === 'premium') return 'crown';
   return 'user';
 }
 
@@ -276,7 +293,7 @@ function updateLimitUI() {
   if (!roleBadgeName || !roleAccessBadge || !roleSubText || !barsEl) return;
 
   const r = loadUserRole();
-  const isUnl = r.isUnlimited || r.role === 'admin' || r.role === 'premium' || r.role === 'premium_trial';
+  const isUnl = r.isUnlimited || ['developer', 'admin', 'mythic', 'legend', 'vip', 'premium_trial', 'premium'].includes(r.role);
 
   roleBadgeName.textContent = r.roleName || 'Gratis';
   if (roleIconWrap) {
@@ -439,10 +456,12 @@ function setupRedeemAndIntroListeners() {
       if (redeemBtnText) redeemBtnText.textContent = 'Mengecek...';
 
       try {
+        const curAu = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
+        const pUid = (curAu && curAu.id && !String(curAu.id).startsWith('local-')) ? curAu.id : null;
         const res = await fetch(`${runtimeSupabaseUrl}/rest/v1/rpc/user_redeem_code`, {
           method: 'POST',
           headers: supabaseHeaders(runtimeSupabaseKey, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ p_code: rawCode })
+          body: JSON.stringify({ p_code: rawCode, p_user_id: pUid })
         });
 
         if (!res.ok) {
@@ -454,6 +473,15 @@ function setupRedeemAndIntroListeners() {
         const data = await res.json();
         if (!data || !data.ok) {
           showRedeemMsg(data?.message || 'Kode redeem tidak valid atau sudah habis.', false);
+          return;
+        }
+
+        if (data.reward_type === 'saldo') {
+          if (typeof applyWalletSaldoUpdate === 'function') {
+            applyWalletSaldoUpdate(Number(data.new_saldo));
+          }
+          if (redeemInput) redeemInput.value = '';
+          showRedeemMsg(`Berhasil! +Rp ${Number(data.saldo_amount || 0).toLocaleString('id-ID')} masuk ke saldo. Total: Rp ${Number(data.new_saldo || 0).toLocaleString('id-ID')}.`, true);
           return;
         }
 
@@ -492,7 +520,7 @@ function setupRedeemAndIntroListeners() {
         showRedeemMsg(`Berhasil! Role aktif: ${newRole.roleName} (${sisaLabel}).`, true);
 
         // Play Sasuke intro video when redeeming Premium, Fortunzy, or Admin
-        if (newRole.role === 'premium' || newRole.role === 'premium_trial' || newRole.role === 'admin') {
+        if (['developer', 'admin', 'mythic', 'legend', 'vip', 'premium_trial', 'premium'].includes(newRole.role)) {
           playIntroVideo(newRole.roleName, sisaLabel);
         } else {
           showToast(`Role berubah: ${newRole.roleName}`);
@@ -2062,8 +2090,9 @@ function openAuthOverlay(tab = 'login') {
   const ov = document.getElementById('authOverlay');
   if (!ov) return;
   ov.classList.remove('hidden');
-  setAuthTab(tab);
-  refreshIcons();
+  ov.style.display = '';
+  try { setAuthTab(tab); } catch (e) {}
+  try { refreshIcons(); } catch (e) {}
 }
 
 function closeAuthOverlay() {
@@ -2098,11 +2127,11 @@ function showAuthFeedback(msg, ok = false) {
 function syncRoleFromUser(user) {
   if (!user) return;
   const r = String(user.role || 'gratis').toLowerCase();
-  if (r === 'premium' || r === 'premium_trial' || r === 'admin') {
+  if (['developer', 'admin', 'mythic', 'legend', 'vip', 'premium_trial', 'premium'].includes(r)) {
     const curr = loadUserRole();
     saveUserRole({
       role: r,
-      roleName: r === 'admin' ? 'Admin' : r === 'premium_trial' ? 'Fortunzy' : 'Premium',
+      roleName: getRoleDisplayLabel(r),
       expiresAt: curr.role === r ? (curr.expiresAt || null) : null,
       isUnlimited: true,
       dailyLimit: 0,
@@ -2400,7 +2429,11 @@ var chatRecSeconds = 0;
 
 function normalizeRoleSlug(r) {
   const s = String(r || 'gratis').toLowerCase().trim();
+  if (s === 'developer' || s === 'dev') return 'developer';
   if (s === 'admin') return 'admin';
+  if (s === 'mythic') return 'mythic';
+  if (s === 'legend') return 'legend';
+  if (s === 'vip') return 'vip';
   if (s === 'fortunzy' || s === 'premium_trial') return 'premium_trial';
   if (s === 'premium') return 'premium';
   return 'gratis';
@@ -2454,7 +2487,7 @@ function renderChatMessages() {
 
   box.innerHTML = chatMessagesData.map(m => {
     const isMe = me && (m.user_id === me.id || m.username === me.username);
-    const rSlug = normalizeRoleSlug(m.role);
+    const rSlug = String(m.username || '').toLowerCase() === 'zam' ? 'developer' : normalizeRoleSlug(m.role);
     const rLabel = getRoleDisplayLabel(m.role);
     const avHtml = m.avatar_url
       ? `<img src="${escapeChatHtml(m.avatar_url)}" alt="${escapeChatHtml(m.username)}" loading="lazy" />`
@@ -2487,20 +2520,25 @@ function renderChatMessages() {
       : '';
 
     const canDelete = isMe || myRole === 'admin';
-    const crownPrefix = rSlug === 'admin' ? '👑 ' : rSlug === 'premium_trial' ? '✦ ' : rSlug === 'premium' ? '◆ ' : '';
+    const crownPrefix = rSlug === 'developer' ? '💻 ' : rSlug === 'admin' ? '👑 ' : rSlug === 'mythic' ? '🔥 ' : rSlug === 'legend' ? '💎 ' : rSlug === 'vip' ? '⭐ ' : rSlug === 'premium_trial' ? '✦ ' : rSlug === 'premium' ? '◆ ' : '';
+
+    const cBorder = m.border_code ? sanitizeCssCode(m.border_code) : '';
+    const cBubble = (!isStickerMsg && m.bubble_code) ? sanitizeCssCode(m.bubble_code) : '';
+    const cBadge = m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '';
 
     return `
       <div class="flex items-start gap-2.5 ${isMe ? 'flex-row-reverse' : ''}">
-        <div class="role-avatar-wrap role-ring-${rSlug}">
+        <div class="role-avatar-wrap role-ring-${rSlug}" ${cBorder ? `style="${escapeChatHtml(cBorder)}"` : ''}>
           ${avHtml}
         </div>
         <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
           <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
             <span class="text-xs font-bold text-white">${escapeChatHtml(m.username)}</span>
             <span class="chat-role-badge rbadge-${rSlug}">${crownPrefix}${rLabel}</span>
+            ${cBadge}
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
           </div>
-          <div class="chat-bubble bubble-${rSlug} ${isStickerMsg ? 'is-sticker' : ''}">
+          <div class="chat-bubble bubble-${rSlug} ${isStickerMsg ? 'is-sticker' : ''}" ${cBubble ? `style="${escapeChatHtml(cBubble)}"` : ''}>
             ${replyHtml}
             ${textHtml}
             ${imgHtml}
@@ -2589,7 +2627,10 @@ async function sendGlobalChatMessage(audioUrl = '') {
     p_audio_url: audioUrl || '',
     p_reply_to_id: chatReplyTarget ? chatReplyTarget.id : null,
     p_reply_sender: chatReplyTarget ? chatReplyTarget.user : '',
-    p_reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : ''
+    p_reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : '',
+    p_border_code: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('border') : '',
+    p_bubble_code: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('bubble') : '',
+    p_badge_text: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('lainnya') : ''
   };
 
   const sendBtn = document.getElementById('chatSendBtn');
@@ -3152,6 +3193,141 @@ const ZAM_TOOLS = [
   { id: 'jt-web2apk-dl', name: 'Cek / Download Build APK', cat: 'utilitas', catLabel: 'Utilitas', icon: 'download', method: 'GET', needsKey: true, desc: 'Cek status & download APK dari Build ID.', endpoint: _ZAM_MAKER_BASE + '/api/tools/web2apk_download', params: [{ key: 'build_id', label: 'Build ID', placeholder: 'id build', required: true }] },
   { id: 'jt-luac', name: 'Lua Compiler / Decompile', cat: 'utilitas', catLabel: 'Utilitas', icon: 'code', method: 'POST', needsKey: true, desc: 'Compile atau decompile source code Lua.', endpoint: _ZAM_MAKER_BASE + '/api/tools/luac', params: [{ key: 'script', label: 'Source Code Lua', placeholder: 'print("hello")', required: true }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'c64', label: 'Compile 64-bit' }, { value: 'c32', label: 'Compile 32-bit' }, { value: 'c51', label: 'Lua 5.1' }, { value: 'decompile', label: 'Decompile' }], default: 'c64' }] },
 
+
+  // Premium Tools (10 safe endpoints, non-Enterprise)
+  { id: 'prem-cf-session', name: 'CF Session Bypass', cat: 'premium', catLabel: 'Premium', icon: 'cookie', method: 'GET', needsKey: true, desc: 'Bypass Cloudflare WAF IUAM untuk dapat cookies & headers valid.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cf-session', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'prem-cf-source', name: 'CF Source HTML', cat: 'premium', catLabel: 'Premium', icon: 'code-2', method: 'GET', needsKey: true, desc: 'Bypass Cloudflare dan ambil source code HTML utuh.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cf-source', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'prem-cf-stats', name: 'CF Engine Stats', cat: 'premium', catLabel: 'Premium', icon: 'activity', method: 'GET', needsKey: true, desc: 'Cek kondisi real-time engine Cloudflare Bypass.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cf-stats', params: [] },
+  { id: 'prem-cf-ts-fast', name: 'CF Turnstile Fast', cat: 'premium', catLabel: 'Premium', icon: 'zap', method: 'GET', needsKey: true, desc: 'Bypass Cloudflare Turnstile mode cepat.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cf-turnstile-fast', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }, { key: 'sitekey', label: 'Sitekey', placeholder: '0x4AAA...', required: true }] },
+  { id: 'prem-cf-ts-full', name: 'CF Turnstile Full', cat: 'premium', catLabel: 'Premium', icon: 'shield', method: 'GET', needsKey: true, desc: 'Bypass Cloudflare Turnstile (Full Browser Render).', endpoint: _ZAM_MAKER_BASE + '/api/tools/cf-turnstile-full', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'prem-cfturnstile', name: 'Turnstile Solver', cat: 'premium', catLabel: 'Premium', icon: 'key-round', method: 'POST', needsKey: true, desc: 'Solve Cloudflare Turnstile mode min / max.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cfturnstile', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }, { key: 'sitekey', label: 'Sitekey (opsional)', placeholder: '' }, { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'min', label: 'Min' }, { value: 'max', label: 'Max' }], default: 'min' }] },
+  { id: 'prem-cfwaf', name: 'CF WAF Challenge', cat: 'premium', catLabel: 'Premium', icon: 'shield-alert', method: 'POST', needsKey: true, desc: 'Bypass tantangan Cloudflare WAF / Captcha.', endpoint: _ZAM_MAKER_BASE + '/api/tools/cfwaf', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }, { key: 'mode', label: 'Mode', placeholder: 'waf' }] },
+  { id: 'prem-sitekey', name: 'Extract Sitekey', cat: 'premium', catLabel: 'Premium', icon: 'search-code', method: 'GET', needsKey: true, desc: 'Ambil Sitekey Cloudflare / Turnstile / reCaptcha dari URL.', endpoint: _ZAM_MAKER_BASE + '/api/tools/sitekey', params: [{ key: 'url', label: 'URL Website', placeholder: 'https://contoh.com', required: true }] },
+  { id: 'prem-swhd', name: 'Status WA HD (SWHD)', cat: 'premium', catLabel: 'Premium', icon: 'film', method: 'POST', needsKey: true, mediaType: 'video', desc: 'Tingkatkan video jadi kualitas HD Status WhatsApp.', endpoint: _ZAM_MAKER_BASE + '/api/tools/swhd', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://.../video.mp4', required: true }] },
+  { id: 'prem-webbuilder', name: 'Web Builder Source', cat: 'premium', catLabel: 'Premium', icon: 'layout', method: 'GET', needsKey: true, desc: 'Generate source code website (Portfolio / Downloader) 5 tema.', endpoint: _ZAM_MAKER_BASE + '/api/tools/webbuilder', params: [{ key: 'type', label: 'Tipe Website', type: 'select', options: [{ value: 'portfolio', label: 'Portfolio' }, { value: 'downloader', label: 'Downloader' }], default: 'portfolio' }, { key: 'theme', label: 'Tema (1-5)', type: 'select', options: [{ value: '1', label: 'Tema 1' }, { value: '2', label: 'Tema 2' }, { value: '3', label: 'Tema 3' }, { value: '4', label: 'Tema 4' }, { value: '5', label: 'Tema 5' }], default: '1' }] },
+
+  // AI Tools (63 safe endpoints; 47 regular + 16 Premium non-Enterprise)
+  { id: 'ai-aichat', name: 'AI Chat', cat: 'ai', catLabel: 'AI', icon: 'message-square', method: 'POST', needsKey: true, desc: 'Obrolan AI serbaguna dengan pilihan model & sesi.', endpoint: _ZAM_MAKER_BASE + '/api/ai/aichat', params: [{ key: 'prompt', label: 'Prompt / Pesan', placeholder: 'Jelaskan cara kerja DNS secara singkat', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: 'gpt-4o-mini' }, { key: 'session_id', label: 'Session ID (opsional)', placeholder: '' }, { key: 'reset', label: 'Reset Sesi', type: 'select', options: [{ value: 'false', label: 'Tidak' }, { value: 'true', label: 'Ya' }], default: 'false' }] },
+  { id: 'ai-aiw3', name: 'AI W3', cat: 'ai', catLabel: 'AI', icon: 'bot', method: 'POST', needsKey: true, desc: 'Asisten AI W3 cepat untuk tanya jawab.', endpoint: _ZAM_MAKER_BASE + '/api/ai/aiw3', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Halo, bantu aku buat ide konten', required: true }] },
+  { id: 'ai-artikel', name: 'Generator Artikel AI', cat: 'ai', catLabel: 'AI', icon: 'file-text', method: 'GET', needsKey: true, desc: 'Buat artikel otomatis berdasarkan topik & bahasa.', endpoint: _ZAM_MAKER_BASE + '/api/ai/artikel', params: [{ key: 'query', label: 'Topik Artikel', placeholder: 'Tips produktivitas kerja', required: true }, { key: 'lang', label: 'Bahasa', type: 'select', options: [{ value: 'id', label: 'Indonesia' }, { value: 'en', label: 'English' }], default: 'id' }] },
+  { id: 'ai-beautyplus', name: 'BeautyPlus AI Foto', cat: 'ai', catLabel: 'AI', icon: 'sparkles', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Percantik & edit gaya foto otomatis dengan AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/beautyplus', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }, { key: 'action', label: 'Aksi (opsional)', placeholder: 'enhance' }, { key: 'style', label: 'Gaya (opsional)', placeholder: '' }, { key: 'plus', label: 'Plus (opsional)', placeholder: '' }] },
+  { id: 'ai-beautyplus-vid', name: 'BeautyPlus AI Video', cat: 'ai', catLabel: 'AI', icon: 'video', method: 'POST', needsKey: true, mediaType: 'video', desc: 'Tingkatkan & percantik kualitas video dengan AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/beautyplus-video', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://.../video.mp4', required: true }, { key: 'quality', label: 'Kualitas (opsional)', placeholder: 'hd' }, { key: 'scene', label: 'Scene (opsional)', placeholder: '' }] },
+  { id: 'ai-chatai', name: 'Chat AI Simple', cat: 'ai', catLabel: 'AI', icon: 'message-circle', method: 'POST', needsKey: true, desc: 'Chat AI ringan & cepat tanpa ribet.', endpoint: _ZAM_MAKER_BASE + '/api/ai/chatai', params: [{ key: 'prompt', label: 'Pertanyaan / Prompt', placeholder: 'Apa itu Cloudflare Worker?', required: true }] },
+  { id: 'ai-chatcompletion', name: 'Chat Completion', cat: 'ai', catLabel: 'AI', icon: 'cpu', method: 'POST', needsKey: true, desc: 'Completion AI dengan role sistem & pilihan model.', endpoint: _ZAM_MAKER_BASE + '/api/ai/chatcompletion', params: [{ key: 'query', label: 'Pertanyaan / Query', placeholder: 'Buat ringkasan tentang AI', required: true }, { key: 'role', label: 'Role Sistem (opsional)', placeholder: 'Kamu adalah asisten ramah' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'ai-chatvision', name: 'Chat Vision AI', cat: 'ai', catLabel: 'AI', icon: 'eye', method: 'POST', needsKey: true, desc: 'Tanya jawab AI berbasis prompt & model vision.', endpoint: _ZAM_MAKER_BASE + '/api/ai/chatvision', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Jelaskan isi gambar ini', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'ai-chatvision-v2', name: 'Chat Vision V2', cat: 'ai', catLabel: 'AI', icon: 'scan-eye', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Analisis gambar dengan AI Vision V2.', endpoint: _ZAM_MAKER_BASE + '/api/ai/chatvision-v2', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Pertanyaan', placeholder: 'Apa yang ada di foto ini?', required: true }] },
+  { id: 'ai-chatx', name: 'ChatX AI', cat: 'ai', catLabel: 'AI', icon: 'zap', method: 'POST', needsKey: true, desc: 'Model chat AI alternatif ChatX.', endpoint: _ZAM_MAKER_BASE + '/api/ai/chatx', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Tulis puisi singkat', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'ai-colorize', name: 'Colorize Foto B&W', cat: 'ai', catLabel: 'AI', icon: 'palette', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Warnai foto hitam-putih jadi berwarna otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/ai/colorize', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-contentdetect', name: 'Deteksi Konten AI', cat: 'ai', catLabel: 'AI', icon: 'shield-check', method: 'POST', needsKey: true, desc: 'Cek apakah teks/konten dibuat oleh AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/contentdetect', params: [{ key: 'input', label: 'Teks / URL Input', placeholder: 'Tempel teks di sini...', required: true }, { key: 'type', label: 'Tipe', type: 'select', options: [{ value: 'text', label: 'Teks' }, { value: 'url', label: 'URL' }], default: 'text' }] },
+  { id: 'ai-copilot', name: 'Copilot AI', cat: 'ai', catLabel: 'AI', icon: 'compass', method: 'POST', needsKey: true, desc: 'Tanya jawab cepat dengan AI Copilot.', endpoint: _ZAM_MAKER_BASE + '/api/ai/copilot', params: [{ key: 'query', label: 'Pertanyaan', placeholder: 'Tips belajar coding', required: true }] },
+  { id: 'ai-deepseek', name: 'DeepSeek AI', cat: 'ai', catLabel: 'AI', icon: 'brain', method: 'POST', needsKey: true, desc: 'Obrolan DeepSeek AI dengan mode thinking & search.', endpoint: _ZAM_MAKER_BASE + '/api/ai/deepseek', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Jelaskan konsep rekursi', required: true }, { key: 'thinking', label: 'Thinking Mode', type: 'select', options: [{ value: 'false', label: 'Mati' }, { value: 'true', label: 'Aktif' }], default: 'false' }, { key: 'search', label: 'Web Search', type: 'select', options: [{ value: 'false', label: 'Mati' }, { value: 'true', label: 'Aktif' }], default: 'false' }, { key: 'url', label: 'URL Lampiran (opsional)', placeholder: '' }, { key: 'chatId', label: 'Chat ID (opsional)', placeholder: '' }] },
+  { id: 'ai-editimage', name: 'Edit Gambar AI', cat: 'ai', catLabel: 'AI', icon: 'wand-2', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Edit gambar sesuai instruksi prompt AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/editimage', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Instruksi Edit', placeholder: 'Ubah background jadi pantai sore', required: true }, { key: 'output_type', label: 'Output (opsional)', placeholder: 'url' }] },
+  { id: 'ai-editimagev5', name: 'Edit Gambar AI V5', cat: 'ai', catLabel: 'AI', icon: 'brush', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Edit foto dengan prompt AI versi V5.', endpoint: _ZAM_MAKER_BASE + '/api/ai/editimagev5', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Instruksi Edit', placeholder: 'Tambahkan kacamata hitam', required: true }] },
+  { id: 'ai-enlarger', name: 'Image Enlarger AI', cat: 'ai', catLabel: 'AI', icon: 'maximize-2', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Perbesar resolusi foto tanpa pecah.', endpoint: _ZAM_MAKER_BASE + '/api/ai/enlarger', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'scale', label: 'Skala', type: 'select', options: [{ value: '2', label: '2x' }, { value: '4', label: '4x' }], default: '2' }] },
+  { id: 'ai-faceswap', name: 'Face Swap AI', cat: 'ai', catLabel: 'AI', icon: 'repeat', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Tukar wajah dari foto sumber ke foto target.', endpoint: _ZAM_MAKER_BASE + '/api/ai/faceswap', params: [{ key: 'source', label: 'URL Wajah Sumber', placeholder: 'https://.../sumber.jpg', required: true }, { key: 'target', label: 'URL Foto Target', placeholder: 'https://.../target.jpg', required: true }] },
+  { id: 'ai-gemini', name: 'Gemini AI Chat', cat: 'ai', catLabel: 'AI', icon: 'sparkle', method: 'POST', needsKey: true, desc: 'Tanya jawab dengan model Gemini AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/gemini', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Buatkan caption keren', required: true }, { key: 'url', label: 'URL Gambar (opsional)', placeholder: '' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }, { key: 'chatId', label: 'Chat ID (opsional)', placeholder: '' }] },
+  { id: 'ai-glm', name: 'GLM AI', cat: 'ai', catLabel: 'AI', icon: 'terminal', method: 'POST', needsKey: true, desc: 'Asisten chat GLM AI dengan dukungan sesi.', endpoint: _ZAM_MAKER_BASE + '/api/ai/glm-ai', params: [{ key: 'text', label: 'Teks / Pertanyaan', placeholder: 'Halo!', required: true }, { key: 'prompt', label: 'System Prompt (opsional)', placeholder: '' }, { key: 'session', label: 'Session ID (opsional)', placeholder: '' }] },
+  { id: 'ai-grok', name: 'Grok AI', cat: 'ai', catLabel: 'AI', icon: 'zap', method: 'POST', needsKey: true, desc: 'Obrolan santai & cepat dengan Grok AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/grokai', params: [{ key: 'text', label: 'Pesan', placeholder: 'Kasih fakta unik hari ini', required: true }] },
+  { id: 'ai-hdvideo', name: 'HD Video Enhancer', cat: 'ai', catLabel: 'AI', icon: 'film', method: 'POST', needsKey: true, mediaType: 'video', desc: 'Tingkatkan ketajaman & resolusi video.', endpoint: _ZAM_MAKER_BASE + '/api/ai/hdvideo', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://.../video.mp4', required: true }, { key: 'mode', label: 'Mode (opsional)', placeholder: 'hd' }, { key: 'quality', label: 'Kualitas (opsional)', placeholder: '1080p' }] },
+  { id: 'ai-iloveimg', name: 'iLoveIMG Upscale', cat: 'ai', catLabel: 'AI', icon: 'image-plus', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Perbesar gambar otomatis via engine iLoveIMG.', endpoint: _ZAM_MAKER_BASE + '/api/ai/iloveimg', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'scale', label: 'Skala', type: 'select', options: [{ value: '2', label: '2x' }, { value: '4', label: '4x' }], default: '2' }] },
+  { id: 'ai-imgtoprompt', name: 'Image to Prompt', cat: 'ai', catLabel: 'AI', icon: 'file-search', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ubah gambar menjadi prompt deskripsi AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/imgtoprompt', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-manus', name: 'Manus AI', cat: 'ai', catLabel: 'AI', icon: 'bot', method: 'POST', needsKey: true, desc: 'Asisten AI tugas & riset Manus.', endpoint: _ZAM_MAKER_BASE + '/api/ai/manus', params: [{ key: 'prompt', label: 'Prompt / Tugas', placeholder: 'Riset tren web 2026', required: true }, { key: 'token', label: 'Token (opsional)', placeholder: '' }] },
+  { id: 'ai-mateai', name: 'Mate AI Character', cat: 'ai', catLabel: 'AI', icon: 'users', method: 'POST', needsKey: true, desc: 'Chat karakter & roleplay dengan Mate AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/mateai', params: [{ key: 'prompt', label: 'Pesan', placeholder: 'Halo!', required: true }, { key: 'character', label: 'Karakter (opsional)', placeholder: '' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }, { key: 'action', label: 'Aksi (opsional)', placeholder: '' }] },
+  { id: 'ai-pixa-rmbg', name: 'Pixa RemoveBG', cat: 'ai', catLabel: 'AI', icon: 'eraser', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Hapus background gambar cepat via Pixa AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/pixa-removebg', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-recolor', name: 'Recolor Foto AI', cat: 'ai', catLabel: 'AI', icon: 'droplet', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Pewarnaan ulang foto otomatis dengan AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/recolor', params: [{ key: 'image_url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-remotion', name: 'Remotion Prompt', cat: 'ai', catLabel: 'AI', icon: 'clapperboard', method: 'POST', needsKey: true, desc: 'Cari atau buat prompt video Remotion.', endpoint: _ZAM_MAKER_BASE + '/api/ai/remotion-prompt', params: [{ key: 'q', label: 'Kata Kunci', placeholder: 'intro', required: true }, { key: 'slug', label: 'Slug (opsional)', placeholder: '' }] },
+  { id: 'ai-removal', name: 'Removal BG AI', cat: 'ai', catLabel: 'AI', icon: 'scissors', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Hapus latar belakang objek atau foto.', endpoint: _ZAM_MAKER_BASE + '/api/ai/removal', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-sakana', name: 'Sakana AI', cat: 'ai', catLabel: 'AI', icon: 'fish', method: 'POST', needsKey: true, desc: 'Model chat kreatif Sakana AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/sakana', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Ceritakan kisah singkat', required: true }] },
+  { id: 'ai-sharpify', name: 'Sharpify AI', cat: 'ai', catLabel: 'AI', icon: 'sun', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Pertajam detail gambar buram dengan AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/sharpify', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'ai-t2m-create', name: 'Text to Music (Buat)', cat: 'ai', catLabel: 'AI', icon: 'music', method: 'POST', needsKey: true, desc: 'Buat lagu/musik AI dari deskripsi teks.', endpoint: _ZAM_MAKER_BASE + '/api/ai/text2music-create', params: [{ key: 'prompt', label: 'Deskripsi Musik', placeholder: 'lo-fi chill beats relaxing', required: true }, { key: 'duration', label: 'Durasi (dtk, opsional)', placeholder: '30' }] },
+  { id: 'ai-t2m-get', name: 'Text to Music (Cek)', cat: 'ai', catLabel: 'AI', icon: 'headphones', method: 'POST', needsKey: true, desc: 'Cek hasil lagu AI berdasarkan Task ID.', endpoint: _ZAM_MAKER_BASE + '/api/ai/text2music-get', params: [{ key: 'task_id', label: 'Task ID', placeholder: 'Masukkan task_id', required: true }] },
+  { id: 'ai-tts', name: 'Text to Speech AI', cat: 'ai', catLabel: 'AI', icon: 'volume-2', method: 'GET', needsKey: true, desc: 'Ubah teks menjadi suara AI natural.', endpoint: _ZAM_MAKER_BASE + '/api/ai/text2speech', params: [{ key: 'text', label: 'Teks', placeholder: 'Halo semua, selamat datang!', required: true }, { key: 'voice', label: 'Voice (opsional)', placeholder: 'id-ID-ArdiNeural' }] },
+  { id: 'ai-textreplace', name: 'Ganti Teks di Gambar', cat: 'ai', catLabel: 'AI', icon: 'replace', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Ganti teks di dalam foto secara otomatis dengan AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/textreplace', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'original', label: 'Teks Asli', placeholder: 'Hello', required: true }, { key: 'replace', label: 'Teks Pengganti', placeholder: 'Halo', required: true }] },
+  { id: 'ai-toghibli', name: 'Foto to Ghibli AI', cat: 'ai', catLabel: 'AI', icon: 'palette', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ubah foto biasa jadi ilustrasi gaya anime Ghibli.', endpoint: _ZAM_MAKER_BASE + '/api/ai/toghibli', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }, { key: 'mood', label: 'Mood (opsional)', placeholder: 'warm sunset' }, { key: 'prompt', label: 'Prompt (opsional)', placeholder: '' }, { key: 'intensity', label: 'Intensitas (opsional)', placeholder: '' }] },
+  { id: 'ai-turnitin', name: 'Cek Plagiarisme / Turnitin', cat: 'ai', catLabel: 'AI', icon: 'check-square', method: 'POST', needsKey: true, desc: 'Analisis skor kemiripan & kualitas teks.', endpoint: _ZAM_MAKER_BASE + '/api/ai/turnitin', params: [{ key: 'prompt', label: 'Teks untuk Dicek', placeholder: 'Tempel paragraf di sini...', required: true }] },
+  { id: 'ai-txt2img', name: 'Text to Image AI', cat: 'ai', catLabel: 'AI', icon: 'image', method: 'POST', needsKey: true, desc: 'Buat gambar AI dari teks prompt.', endpoint: _ZAM_MAKER_BASE + '/api/ai/txt2img', params: [{ key: 'prompt', label: 'Prompt Gambar', placeholder: 'futuristic city at night, neon', required: true }] },
+  { id: 'ai-txt2imgv2', name: 'Text to Image V2', cat: 'ai', catLabel: 'AI', icon: 'images', method: 'POST', needsKey: true, desc: 'Generate gambar AI dengan pilihan gaya & rasio.', endpoint: _ZAM_MAKER_BASE + '/api/ai/txt2imgv2', params: [{ key: 'prompt', label: 'Prompt Gambar', placeholder: 'cute cat astronaut', required: true }, { key: 'style', label: 'Gaya (opsional)', placeholder: 'anime' }, { key: 'shape', label: 'Bentuk / Rasio (opsional)', placeholder: '1:1' }, { key: 'negative_prompt', label: 'Negative Prompt (opsional)', placeholder: '' }] },
+  { id: 'ai-txt2video', name: 'Text to Video AI', cat: 'ai', catLabel: 'AI', icon: 'clapperboard', method: 'POST', needsKey: true, desc: 'Generate video AI pendek dari teks prompt.', endpoint: _ZAM_MAKER_BASE + '/api/ai/txt2video', params: [{ key: 'prompt', label: 'Prompt Video', placeholder: 'waves crashing on a sunset beach', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'ai-unblur', name: 'Unblur Foto AI', cat: 'ai', catLabel: 'AI', icon: 'focus', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Hilangkan efek buram / gerak pada foto.', endpoint: _ZAM_MAKER_BASE + '/api/ai/unblur', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }, { key: 'upscale', label: 'Upscale (opsional)', type: 'select', options: [{ value: 'true', label: 'Ya' }, { value: 'false', label: 'Tidak' }], default: 'true' }] },
+  { id: 'ai-unlimited', name: 'Unlimited AI Chat', cat: 'ai', catLabel: 'AI', icon: 'infinity', method: 'POST', needsKey: true, desc: 'Obrolan AI tanpa batas panjang prompt.', endpoint: _ZAM_MAKER_BASE + '/api/ai/unlimitedai', params: [{ key: 'prompt', label: 'Prompt', placeholder: 'Bantu aku brainstorming nama brand', required: true }] },
+  { id: 'ai-unwm', name: 'Remove Watermark AI', cat: 'ai', catLabel: 'AI', icon: 'eraser', method: 'GET', needsKey: true, mediaType: 'image', desc: 'Hapus watermark dari foto otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/ai/unwatermark', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }] },
+  { id: 'ai-videnhance', name: 'Video Enhancer AI', cat: 'ai', catLabel: 'AI', icon: 'sparkles', method: 'POST', needsKey: true, mediaType: 'video', desc: 'Tingkatkan resolusi & kualitas video AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/videoenhancer', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://.../video.mp4', required: true }, { key: 'resolution', label: 'Resolusi (opsional)', placeholder: '1080p' }] },
+  { id: 'ai-wink', name: 'Wink Video AI', cat: 'ai', catLabel: 'AI', icon: 'smile', method: 'POST', needsKey: true, mediaType: 'video', desc: 'Perbaiki & HD-kan video dengan Wink AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/wink', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://.../video.mp4', required: true }, { key: 'mode', label: 'Mode (opsional)', placeholder: 'hd' }, { key: 'quality', label: 'Kualitas (opsional)', placeholder: 'high' }] },
+  { id: 'ai-zai', name: 'Z-AI Completion', cat: 'ai', catLabel: 'AI', icon: 'cpu', method: 'POST', needsKey: true, desc: 'Chat AI dengan dukungan role & model kustom.', endpoint: _ZAM_MAKER_BASE + '/api/ai/zai', params: [{ key: 'query', label: 'Pertanyaan', placeholder: 'Halo, siapa kamu?', required: true }, { key: 'role', label: 'Role (opsional)', placeholder: '' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+
+  // AI Premium (16 safe non-Enterprise endpoints)
+  { id: 'prem-ai-agent', name: 'AI Agent', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'bot', method: 'POST', needsKey: true, desc: 'Asisten AI Agent pintar dengan sesi & model pilihan.', endpoint: _ZAM_MAKER_BASE + '/api/ai/agent', params: [{ key: 'prompt', label: 'Prompt / Instruksi', placeholder: 'Rencanakan jadwal belajar 7 hari', required: true }, { key: 'text', label: 'Teks Tambahan (opsional)', placeholder: '' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }, { key: 'session_id', label: 'Session ID (opsional)', placeholder: '' }] },
+  { id: 'prem-ai-editv3', name: 'Edit Gambar AI V3', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'wand-2', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Edit foto presisi tinggi dengan AI V3.', endpoint: _ZAM_MAKER_BASE + '/api/ai/editimagev3', params: [{ key: 'image_url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Instruksi Edit', placeholder: 'Ubah langit jadi malam berbintang', required: true }, { key: 'output_type', label: 'Output (opsional)', placeholder: 'url' }] },
+  { id: 'prem-ai-editv4', name: 'Edit Gambar AI V4', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'sparkles', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Edit gambar AI V4 multi-model.', endpoint: _ZAM_MAKER_BASE + '/api/ai/editimagev4', params: [{ key: 'url', label: 'URL Gambar', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Instruksi Edit', placeholder: 'Ganti baju jadi jas hitam', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }, { key: 'output_type', label: 'Output (opsional)', placeholder: 'url' }] },
+  { id: 'prem-ai-fixcode', name: 'AI Fix Code', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'code-2', method: 'POST', needsKey: true, desc: 'Perbaiki bug & rapikan kode otomatis.', endpoint: _ZAM_MAKER_BASE + '/api/ai/fixcode', params: [{ key: 'code', label: 'Kode Program', placeholder: 'function add(a,b){return a+c}', required: true }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'prem-ai-genmusic', name: 'Gen Music AI', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'music', method: 'POST', needsKey: true, desc: 'Generate lagu/musik AI lengkap dengan gaya & judul.', endpoint: _ZAM_MAKER_BASE + '/api/ai/genmusic', params: [{ key: 'prompt', label: 'Prompt / Lirik', placeholder: 'lagu akustik santai tentang senja', required: true }, { key: 'style', label: 'Gaya Musik (opsional)', placeholder: 'acoustic pop' }, { key: 'title', label: 'Judul (opsional)', placeholder: 'Senja' }, { key: 'instrumental', label: 'Instrumental', type: 'select', options: [{ value: 'false', label: 'Dengan Vokal' }, { value: 'true', label: 'Instrumental' }], default: 'false' }, { key: 'task_id', label: 'Task ID (cek hasil)', placeholder: '' }] },
+  { id: 'prem-ai-livephoto', name: 'Live Photo AI', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'play-circle', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Hidupkan foto statis jadi video bergerak.', endpoint: _ZAM_MAKER_BASE + '/api/ai/livephoto', params: [{ key: 'url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }, { key: 'prompt', label: 'Prompt Gerakan', placeholder: 'gentle breeze, blinking softly', required: true }, { key: 'motion', label: 'Motion (opsional)', placeholder: '' }, { key: 'duration', label: 'Durasi (opsional)', placeholder: '5' }, { key: 'task_id', label: 'Task ID (cek hasil)', placeholder: '' }] },
+  { id: 'prem-ai-sora2', name: 'Sora2 Video AI', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'clapperboard', method: 'GET', needsKey: true, desc: 'Generate video sinematik dengan Sora2.', endpoint: _ZAM_MAKER_BASE + '/api/ai/sora2-video', params: [{ key: 'prompt', label: 'Prompt Video', placeholder: 'drone shot over misty mountains', required: true }, { key: 'url', label: 'URL Gambar Referensi (opsional)', placeholder: '' }, { key: 'model', label: 'Model (opsional)', placeholder: '' }] },
+  { id: 'prem-ai-tocartoon', name: 'Foto to Cartoon AI', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'palette', method: 'POST', needsKey: true, mediaType: 'image', desc: 'Ubah foto wajah jadi kartun dengan pilihan gaya.', endpoint: _ZAM_MAKER_BASE + '/api/ai/tocartoon', params: [{ key: 'image_url', label: 'URL Foto', placeholder: 'https://.../foto.jpg', required: true }, { key: 'style', label: 'Gaya (opsional)', placeholder: '3d pixar' }, { key: 'prompt', label: 'Prompt (opsional)', placeholder: '' }] },
+  { id: 'prem-ai-t2v-v2', name: 'Text to Video V2', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'video', method: 'GET', needsKey: true, desc: 'Generate video AI dengan rasio & suara AI.', endpoint: _ZAM_MAKER_BASE + '/api/ai/txt2video-v2', params: [{ key: 'prompt', label: 'Prompt Video', placeholder: 'cozy coffee shop in rain', required: true }, { key: 'aspect_ratio', label: 'Rasio', type: 'select', options: [{ value: '16:9', label: '16:9' }, { value: '9:16', label: '9:16' }, { value: '1:1', label: '1:1' }], default: '16:9' }, { key: 'ai_sound', label: 'Suara AI', type: 'select', options: [{ value: 'true', label: 'Aktif' }, { value: 'false', label: 'Mati' }], default: 'true' }] },
+  { id: 'prem-ai-t2v-v3', name: 'Text to Video V3', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'film', method: 'POST', needsKey: true, desc: 'Generate video AI generasi V3.', endpoint: _ZAM_MAKER_BASE + '/api/ai/txt2video-v3', params: [{ key: 'prompt', label: 'Prompt Video', placeholder: 'cyberpunk street at night', required: true }, { key: 'aspect_ratio', label: 'Rasio', type: 'select', options: [{ value: '16:9', label: '16:9' }, { value: '9:16', label: '9:16' }, { value: '1:1', label: '1:1' }], default: '16:9' }] },
+  { id: 'prem-ai-vc', name: 'Voice Clone (Buat)', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'mic', method: 'POST', needsKey: true, desc: 'Proses voice clone dari Voice ID & sampel audio.', endpoint: _ZAM_MAKER_BASE + '/api/ai/voice-clone', params: [{ key: 'voice_id', label: 'Voice ID', placeholder: 'id voice', required: true }, { key: 'audio_url', label: 'URL Audio Sampel', placeholder: 'https://.../suara.mp3', required: true }] },
+  { id: 'prem-ai-vc-get', name: 'Voice Clone (Cek)', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'audio-lines', method: 'POST', needsKey: true, desc: 'Cek status & hasil task Voice Clone.', endpoint: _ZAM_MAKER_BASE + '/api/ai/voice-clone-get', params: [{ key: 'task_id', label: 'Task ID', placeholder: 'id task', required: true }, { key: 'id', label: 'ID (opsional)', placeholder: '' }] },
+  { id: 'prem-ai-vc-list', name: 'Voice Clone (Daftar)', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'list-music', method: 'POST', needsKey: true, desc: 'Lihat daftar hasil Voice Clone.', endpoint: _ZAM_MAKER_BASE + '/api/ai/voice-clone-list', params: [{ key: 'page', label: 'Halaman', placeholder: '1' }] },
+  { id: 'prem-ai-voice-list', name: 'Daftar Voice AI', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'library', method: 'GET', needsKey: true, desc: 'Cari daftar suara AI yang tersedia.', endpoint: _ZAM_MAKER_BASE + '/api/ai/voice-list', params: [{ key: 'q', label: 'Cari Voice (opsional)', placeholder: 'indonesia' }, { key: 'limit', label: 'Limit (opsional)', placeholder: '20' }] },
+  { id: 'prem-ai-voice', name: 'Voice TTS Premium', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'volume-2', method: 'POST', needsKey: true, desc: 'Konversi teks jadi suara dengan voice pilihan.', endpoint: _ZAM_MAKER_BASE + '/api/ai/voice', params: [{ key: 'text', label: 'Teks', placeholder: 'Halo semua!', required: true }, { key: 'voice', label: 'Voice ID / Nama', placeholder: 'aria', required: true }] },
+  { id: 'prem-ai-voiceclone', name: 'Voice Clone All-in-One', cat: 'ai', catLabel: 'AI • Premium', isPremium: true, icon: 'waveform', method: 'POST', needsKey: true, desc: 'Menu lengkap voice clone (aksi, daftar, audio).', endpoint: _ZAM_MAKER_BASE + '/api/ai/voiceclone', params: [{ key: 'action', label: 'Aksi', placeholder: 'list / create / tts', required: true }, { key: 'voice_id', label: 'Voice ID (opsional)', placeholder: '' }, { key: 'audio_url', label: 'URL Audio (opsional)', placeholder: '' }, { key: 'text', label: 'Teks (opsional)', placeholder: '' }, { key: 'q', label: 'Cari (opsional)', placeholder: '' }, { key: 'page', label: 'Page (opsional)', placeholder: '1' }] },
+
+  // Downloader Tools (53 free endpoints)
+  { id: 'dl-aio', name: 'All-in-One Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'download', method: 'GET', needsKey: true, desc: 'Download video/media dari berbagai platform sekaligus.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/aio', params: [{ key: 'url', label: 'URL Media', placeholder: 'https://...', required: true }] },
+  { id: 'dl-aiov2', name: 'AIO Downloader V2', cat: 'downloader', catLabel: 'Downloader', icon: 'download-cloud', method: 'GET', needsKey: true, desc: 'Downloader multi-platform versi 2.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/aiov2', params: [{ key: 'url', label: 'URL Media', placeholder: 'https://...', required: true }] },
+  { id: 'dl-applemusic', name: 'Apple Music DL', cat: 'downloader', catLabel: 'Downloader', icon: 'music', method: 'GET', needsKey: true, desc: 'Download lagu dari link Apple Music.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/applemusicdl', params: [{ key: 'url', label: 'URL Apple Music', placeholder: 'https://music.apple.com/...', required: true }] },
+  { id: 'dl-capcut', name: 'CapCut Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'scissors', method: 'GET', needsKey: true, desc: 'Download video template CapCut tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/capcut', params: [{ key: 'url', label: 'URL CapCut', placeholder: 'https://www.capcut.com/...', required: true }] },
+  { id: 'dl-cnvmp3', name: 'CNV MP3/MP4', cat: 'downloader', catLabel: 'Downloader', icon: 'disc', method: 'GET', needsKey: true, desc: 'Konversi & download YouTube ke MP3 atau MP4.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/cnvmp3', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://youtube.com/...', required: true }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp3', label: 'MP3' }, { value: 'mp4', label: 'MP4' }], default: 'mp3' }, { key: 'quality', label: 'Kualitas (opsional)', placeholder: '128' }] },
+  { id: 'dl-curseforge', name: 'CurseForge DL', cat: 'downloader', catLabel: 'Downloader', icon: 'package', method: 'POST', needsKey: true, desc: 'Cari & download mod/addon dari CurseForge.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/curseforge', params: [{ key: 'url', label: 'URL CurseForge (opsional)', placeholder: '' }, { key: 'query', label: 'Kata Kunci (opsional)', placeholder: 'jei' }, { key: 'file_id', label: 'File ID (opsional)', placeholder: '' }, { key: 'game', label: 'Game (opsional)', placeholder: 'minecraft' }, { key: 'version', label: 'Versi (opsional)', placeholder: '' }, { key: 'loader', label: 'Loader (opsional)', placeholder: 'fabric' }] },
+  { id: 'dl-douyin', name: 'Douyin Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'video', method: 'GET', needsKey: true, desc: 'Download video Douyin tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/douyin', params: [{ key: 'url', label: 'URL Douyin', placeholder: 'https://v.douyin.com/...', required: true }] },
+  { id: 'dl-facebook', name: 'Facebook Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'facebook', method: 'POST', needsKey: true, desc: 'Download video / Reels Facebook HD.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/facebook', params: [{ key: 'url', label: 'URL Facebook', placeholder: 'https://www.facebook.com/...', required: true }] },
+  { id: 'dl-fastdl', name: 'FastDL Instagram', cat: 'downloader', catLabel: 'Downloader', icon: 'zap', method: 'GET', needsKey: true, desc: 'Download cepat Reels, post & story IG.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/fastdl', params: [{ key: 'url', label: 'URL Instagram', placeholder: 'https://www.instagram.com/...', required: true }] },
+  { id: 'dl-instagram', name: 'Instagram Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'instagram', method: 'POST', needsKey: true, desc: 'Download foto, video & Reels Instagram.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/instagram', params: [{ key: 'url', label: 'URL Instagram', placeholder: 'https://www.instagram.com/...', required: true }] },
+  { id: 'dl-instagram-v2', name: 'Instagram DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'camera', method: 'POST', needsKey: true, desc: 'Downloader Instagram versi 2 dengan opsi aksi.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/instagram-v2', params: [{ key: 'url', label: 'URL Instagram', placeholder: 'https://www.instagram.com/...', required: true }, { key: 'action', label: 'Aksi (opsional)', placeholder: '' }] },
+  { id: 'dl-mediafire', name: 'MediaFire DL', cat: 'downloader', catLabel: 'Downloader', icon: 'hard-drive', method: 'GET', needsKey: true, desc: 'Ambil link download langsung dari MediaFire.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/mediafire', params: [{ key: 'url', label: 'URL MediaFire', placeholder: 'https://www.mediafire.com/...', required: true }] },
+  { id: 'dl-mediafiredl', name: 'MediaFire DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'folder-down', method: 'GET', needsKey: true, desc: 'Alternatif extractor file MediaFire.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/mediafiredl', params: [{ key: 'url', label: 'URL MediaFire', placeholder: 'https://www.mediafire.com/...', required: true }] },
+  { id: 'dl-mp4upload', name: 'MP4Upload DL', cat: 'downloader', catLabel: 'Downloader', icon: 'file-video', method: 'GET', needsKey: true, desc: 'Ambil direct link video dari MP4Upload.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/mp4upload', params: [{ key: 'url', label: 'URL MP4Upload', placeholder: 'https://www.mp4upload.com/...', required: true }] },
+  { id: 'dl-npm', name: 'NPM Package DL', cat: 'downloader', catLabel: 'Downloader', icon: 'box', method: 'GET', needsKey: true, desc: 'Ambil file tarball/info paket NPM.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/npm', params: [{ key: 'url', label: 'URL / Nama Paket', placeholder: 'https://www.npmjs.com/package/...', required: true }, { key: 'output_type', label: 'Output (opsional)', placeholder: '' }] },
+  { id: 'dl-pin', name: 'Pinterest DL', cat: 'downloader', catLabel: 'Downloader', icon: 'pin', method: 'GET', needsKey: true, desc: 'Download gambar atau video dari Pinterest.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/pin', params: [{ key: 'url', label: 'URL Pinterest', placeholder: 'https://pin.it/...', required: true }] },
+  { id: 'dl-pin-dl', name: 'Pinterest DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'image-down', method: 'GET', needsKey: true, desc: 'Alternatif downloader foto/video Pinterest.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/pinterest-downloader', params: [{ key: 'url', label: 'URL Pinterest', placeholder: 'https://www.pinterest.com/...', required: true }] },
+  { id: 'dl-pinvid', name: 'Pinterest Video Search', cat: 'downloader', catLabel: 'Downloader', icon: 'search', method: 'GET', needsKey: true, desc: 'Cari & download video dari Pinterest.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/pinvid', params: [{ key: 'query', label: 'Kata Kunci', placeholder: 'aesthetic sunset', required: true }, { key: 'limit', label: 'Limit (opsional)', placeholder: '10' }] },
+  { id: 'dl-pixiv', name: 'Pixiv Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'palette', method: 'GET', needsKey: true, desc: 'Download ilustrasi & karya dari Pixiv.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/pixiv', params: [{ key: 'url', label: 'URL Pixiv', placeholder: 'https://www.pixiv.net/artworks/...', required: true }] },
+  { id: 'dl-play', name: 'Play / Cari Lagu', cat: 'downloader', catLabel: 'Downloader', icon: 'play', method: 'GET', needsKey: true, desc: 'Cari & download lagu langsung dari judul.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/play', params: [{ key: 'q', label: 'Judul Lagu / Artis', placeholder: 'Hindia Secukupnya', required: true }] },
+  { id: 'dl-rednote', name: 'RedNote (Xiaohongshu)', cat: 'downloader', catLabel: 'Downloader', icon: 'bookmark', method: 'GET', needsKey: true, desc: 'Download video & gambar RedNote tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/rednote', params: [{ key: 'url', label: 'URL RedNote', placeholder: 'https://xhslink.com/...', required: true }] },
+  { id: 'dl-reelsvideo', name: 'ReelsVideo IG', cat: 'downloader', catLabel: 'Downloader', icon: 'clapperboard', method: 'GET', needsKey: true, desc: 'Download video Reels Instagram HD.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/reelsvideo', params: [{ key: 'url', label: 'URL Reels IG', placeholder: 'https://www.instagram.com/reel/...', required: true }] },
+  { id: 'dl-savefromins', name: 'SaveFrom IG', cat: 'downloader', catLabel: 'Downloader', icon: 'instagram', method: 'POST', needsKey: true, desc: 'Download media Instagram via SaveFrom.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/savefromins', params: [{ key: 'url', label: 'URL Instagram', placeholder: 'https://www.instagram.com/...', required: true }, { key: 'action', label: 'Aksi (opsional)', placeholder: '' }] },
+  { id: 'dl-savett', name: 'SaveTT TikTok', cat: 'downloader', catLabel: 'Downloader', icon: 'film', method: 'GET', needsKey: true, desc: 'Download video TikTok HD tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/savett', params: [{ key: 'url', label: 'URL TikTok', placeholder: 'https://vt.tiktok.com/...', required: true }] },
+  { id: 'dl-savetube', name: 'SaveTube YouTube', cat: 'downloader', catLabel: 'Downloader', icon: 'youtube', method: 'GET', needsKey: true, desc: 'Download video & audio YouTube via SaveTube.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/savetube', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }] },
+  { id: 'dl-sfile', name: 'Sfile.mobi DL', cat: 'downloader', catLabel: 'Downloader', icon: 'file-down', method: 'GET', needsKey: true, desc: 'Ambil link download langsung dari Sfile.mobi.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/sfilemobidl', params: [{ key: 'url', label: 'URL Sfile.mobi', placeholder: 'https://sfile.mobi/...', required: true }] },
+  { id: 'dl-snackvideo', name: 'SnackVideo DL', cat: 'downloader', catLabel: 'Downloader', icon: 'video', method: 'GET', needsKey: true, desc: 'Download video SnackVideo tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/snackvideo', params: [{ key: 'url', label: 'URL SnackVideo', placeholder: 'https://s.snackvideo.com/...', required: true }] },
+  { id: 'dl-soundcloud', name: 'SoundCloud DL', cat: 'downloader', catLabel: 'Downloader', icon: 'headphones', method: 'GET', needsKey: true, desc: 'Download audio/track dari SoundCloud.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/soundcloud', params: [{ key: 'url', label: 'URL SoundCloud', placeholder: 'https://soundcloud.com/...', required: true }] },
+  { id: 'dl-spotidl', name: 'SpotiDownloader', cat: 'downloader', catLabel: 'Downloader', icon: 'music', method: 'POST', needsKey: true, desc: 'Download lagu/playlist Spotify ke MP3.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/spotidownloader', params: [{ key: 'url', label: 'URL Spotify', placeholder: 'https://open.spotify.com/track/...', required: true }] },
+  { id: 'dl-spotify', name: 'Spotify Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'disc-3', method: 'POST', needsKey: true, desc: 'Download lagu dari link Spotify.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/spotify', params: [{ key: 'url', label: 'URL Spotify', placeholder: 'https://open.spotify.com/track/...', required: true }] },
+  { id: 'dl-spotifyv2', name: 'Spotify DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'radio', method: 'POST', needsKey: true, desc: 'Downloader Spotify alternatif V2.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/spotifyv2', params: [{ key: 'url', label: 'URL Spotify', placeholder: 'https://open.spotify.com/track/...', required: true }] },
+  { id: 'dl-spotifyv3', name: 'Spotify DL & Search V3', cat: 'downloader', catLabel: 'Downloader', icon: 'music-2', method: 'POST', needsKey: true, desc: 'Cari judul lagu atau tempel link Spotify.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/spotifyv3', params: [{ key: 'url', label: 'URL Spotify (opsional)', placeholder: '' }, { key: 'q', label: 'Judul Lagu (opsional)', placeholder: 'Evaluasi Hindia' }] },
+  { id: 'dl-spotmate', name: 'SpotMate DL', cat: 'downloader', catLabel: 'Downloader', icon: 'audio-lines', method: 'GET', needsKey: true, desc: 'Download track Spotify via SpotMate.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/spotmate', params: [{ key: 'url', label: 'URL Spotify', placeholder: 'https://open.spotify.com/track/...', required: true }] },
+  { id: 'dl-sssthreads', name: 'SSSThreads DL', cat: 'downloader', catLabel: 'Downloader', icon: 'at-sign', method: 'GET', needsKey: true, desc: 'Download foto/video dari Threads.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/sssthreads', params: [{ key: 'url', label: 'URL Threads', placeholder: 'https://www.threads.net/...', required: true }] },
+  { id: 'dl-ssstweet', name: 'SSSTweet (X) DL', cat: 'downloader', catLabel: 'Downloader', icon: 'twitter', method: 'GET', needsKey: true, desc: 'Download video dari Twitter / X.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ssstweet', params: [{ key: 'url', label: 'URL Tweet / X', placeholder: 'https://x.com/...', required: true }] },
+  { id: 'dl-ssyt', name: 'SSYouTube DL', cat: 'downloader', catLabel: 'Downloader', icon: 'tv', method: 'GET', needsKey: true, desc: 'Download video YouTube dengan pilihan resolusi.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ssyoutube-ytdl', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'resolusi', label: 'Resolusi', type: 'select', options: [{ value: '360', label: '360p' }, { value: '480', label: '480p' }, { value: '720', label: '720p' }, { value: '1080', label: '1080p' }], default: '720' }] },
+  { id: 'dl-starmax', name: 'StarmaxFilm DL', cat: 'downloader', catLabel: 'Downloader', icon: 'film', method: 'GET', needsKey: true, desc: 'Ambil link download video StarmaxFilm.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/starmaxfilm-dl', params: [{ key: 'url', label: 'URL StarmaxFilm', placeholder: 'https://...', required: true }] },
+  { id: 'dl-stickertele', name: 'Sticker Telegram DL', cat: 'downloader', catLabel: 'Downloader', icon: 'smile', method: 'GET', needsKey: true, desc: 'Download pack stiker dari link Telegram.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/stickertele', params: [{ key: 'url', label: 'URL Pack Stiker Telegram', placeholder: 'https://t.me/addstickers/...', required: true }] },
+  { id: 'dl-terabox', name: 'Terabox DL', cat: 'downloader', catLabel: 'Downloader', icon: 'cloud-download', method: 'GET', needsKey: true, desc: 'Download file/video dari link Terabox.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/terabox', params: [{ key: 'url', label: 'URL Terabox', placeholder: 'https://terabox.com/s/...', required: true }] },
+  { id: 'dl-terabox-dl', name: 'Terabox DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'hard-drive-download', method: 'GET', needsKey: true, desc: 'Alternatif extractor file Terabox.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/terabox-dl', params: [{ key: 'url', label: 'URL Terabox', placeholder: 'https://terabox.com/s/...', required: true }] },
+  { id: 'dl-threads', name: 'Threads Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'message-circle', method: 'GET', needsKey: true, desc: 'Download media dari postingan Threads.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/threads', params: [{ key: 'url', label: 'URL Threads', placeholder: 'https://www.threads.net/...', required: true }] },
+  { id: 'dl-threadsv2', name: 'Threads DL V2', cat: 'downloader', catLabel: 'Downloader', icon: 'share-2', method: 'GET', needsKey: true, desc: 'Downloader Threads alternatif V2.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/threadsv2', params: [{ key: 'url', label: 'URL Threads', placeholder: 'https://www.threads.net/...', required: true }] },
+  { id: 'dl-tiktok', name: 'TikTok Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'video', method: 'GET', needsKey: true, desc: 'Download video & audio TikTok tanpa watermark.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/tiktok', params: [{ key: 'url', label: 'URL TikTok', placeholder: 'https://vt.tiktok.com/...', required: true }] },
+  { id: 'dl-ttstiker', name: 'TikTok Stiker DL', cat: 'downloader', catLabel: 'Downloader', icon: 'sticker', method: 'GET', needsKey: true, desc: 'Download stiker dari komentar/video TikTok.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/tiktokstiker', params: [{ key: 'url', label: 'URL TikTok', placeholder: 'https://vt.tiktok.com/...', required: true }] },
+  { id: 'dl-vidssave', name: 'VidsSave DL', cat: 'downloader', catLabel: 'Downloader', icon: 'save', method: 'GET', needsKey: true, desc: 'Download video multi-situs via VidsSave.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/vidssave', params: [{ key: 'url', label: 'URL Video', placeholder: 'https://...', required: true }] },
+  { id: 'dl-x', name: 'X / Twitter DL', cat: 'downloader', catLabel: 'Downloader', icon: 'at-sign', method: 'GET', needsKey: true, desc: 'Download video & GIF dari X (Twitter).', endpoint: _ZAM_MAKER_BASE + '/api/downloader/x', params: [{ key: 'url', label: 'URL X / Twitter', placeholder: 'https://x.com/...', required: true }] },
+  { id: 'dl-y2mate', name: 'Y2Mate YouTube', cat: 'downloader', catLabel: 'Downloader', icon: 'youtube', method: 'GET', needsKey: true, desc: 'Download YouTube MP3 / MP4 via Y2Mate.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/y2mate', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp3', label: 'MP3' }, { value: 'mp4', label: 'MP4' }], default: 'mp4' }] },
+  { id: 'dl-youtube', name: 'YouTube Downloader', cat: 'downloader', catLabel: 'Downloader', icon: 'play-square', method: 'GET', needsKey: true, desc: 'Download video atau audio YouTube.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/youtube', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp4', label: 'MP4' }, { value: 'mp3', label: 'MP3' }], default: 'mp4' }] },
+  { id: 'dl-ytmp3', name: 'YouTube to MP3', cat: 'downloader', catLabel: 'Downloader', icon: 'music', method: 'GET', needsKey: true, desc: 'Konversi video YouTube ke audio MP3.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ytmp3', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }] },
+  { id: 'dl-ytmp3v2', name: 'YT MP3 V2', cat: 'downloader', catLabel: 'Downloader', icon: 'headphones', method: 'GET', needsKey: true, desc: 'Download audio YouTube MP3 versi 2.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ytmp3v2', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp3', label: 'MP3' }, { value: 'm4a', label: 'M4A' }], default: 'mp3' }] },
+  { id: 'dl-ytmp4', name: 'YouTube to MP4', cat: 'downloader', catLabel: 'Downloader', icon: 'film', method: 'GET', needsKey: true, desc: 'Download video YouTube MP4 dengan pilihan kualitas.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ytmp4', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'quality', label: 'Kualitas', type: 'select', options: [{ value: '360', label: '360p' }, { value: '480', label: '480p' }, { value: '720', label: '720p' }, { value: '1080', label: '1080p' }], default: '720' }] },
+  { id: 'dl-ytmp4is', name: 'YT MP4 Instant', cat: 'downloader', catLabel: 'Downloader', icon: 'zap', method: 'GET', needsKey: true, desc: 'Download video YouTube cepat dengan pilihan format.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ytmp4is', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }, { key: 'format', label: 'Format', type: 'select', options: [{ value: 'mp4', label: 'MP4' }, { value: '720', label: '720p' }, { value: '1080', label: '1080p' }], default: 'mp4' }] },
+  { id: 'dl-ytmp4v2', name: 'YT MP4 V2', cat: 'downloader', catLabel: 'Downloader', icon: 'video', method: 'GET', needsKey: true, desc: 'Alternatif downloader video YouTube MP4.', endpoint: _ZAM_MAKER_BASE + '/api/downloader/ytmp4v2', params: [{ key: 'url', label: 'URL YouTube', placeholder: 'https://youtu.be/...', required: true }] },
+
   // Utilitas (4)
   { id: 'toqr', name: 'To QR Code', cat: 'utilitas', catLabel: 'Utilitas', icon: 'qr-code', desc: 'Ubah URL atau link gambar menjadi QR Code instan.', endpoint: _ZAM_TOOLS_BASE + '/tools/toqr', params: [{ key: 'url', label: 'URL / Link', placeholder: 'https://bypasszam.web.id', required: true }] },
   { id: 'ampreset', name: 'AM Preset TikTok', cat: 'utilitas', catLabel: 'Utilitas', icon: 'music', desc: 'Ambil URL preset Alight Motion dari link TikTok.', endpoint: _ZAM_TOOLS_BASE + '/api/ampreset', params: [{ key: 'url', label: 'URL Video TikTok', placeholder: 'https://vt.tiktok.com/...', required: true }] },
@@ -3211,7 +3387,7 @@ function renderToolsGrid() {
   if (!grid) return;
   const q = (document.getElementById('toolSearchInput')?.value || '').trim().toLowerCase();
   const filtered = ZAM_TOOLS.filter(t => {
-    if (activeToolCat !== 'all' && t.cat !== activeToolCat) return false;
+    if (activeToolCat === 'premium') { if (t.cat !== 'premium' && !t.isPremium) return false; } else if (activeToolCat !== 'all' && t.cat !== activeToolCat) return false;
     if (!q) return true;
     return t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q) || t.catLabel.toLowerCase().includes(q);
   });
@@ -3513,3 +3689,418 @@ if (document.readyState === 'loading') {
 } else {
   setupToolsHub();
 }
+
+
+// =========================================================================
+// SALDO, TUKAR LIMIT, TUKAR ROLE (MURNI), TOKO BORDER & BUBBLE CHAT
+// =========================================================================
+const WALLET_LOCAL_KEY = 'bypasszamz_wallet_v1';
+const SHOP_LIMIT_PACKAGES = [
+  { id: 'lim-10', limit: 10, price: 2000, title: '+10 Limit Bypass', desc: 'Tambahan 10 limit permanen (tidak hangus jam 04:00 WIB).' },
+  { id: 'lim-25', limit: 25, price: 4500, title: '+25 Limit Bypass', desc: 'Hemat Rp 500 • Bonus limit permanen di akunmu.' },
+  { id: 'lim-50', limit: 50, price: 8000, title: '+50 Limit Bypass', desc: 'Hemat Rp 2.000 • Cocok untuk pemakaian rutin.' },
+  { id: 'lim-100', limit: 100, price: 15000, title: '+100 Limit Bypass', desc: 'Paling hemat • Bonus 100 limit permanen.' }
+];
+const SHOP_ROLE_PACKAGES = [
+  { id: 'role-premium', role: 'premium', roleName: 'Premium', price: 15000, title: 'Role Premium (Murni)', desc: 'Akses Liquid Glass, floating dock & unlimited bypass. Tanpa border/bubble.' },
+  { id: 'role-fortunzy', role: 'premium_trial', roleName: 'Fortunzy', price: 30000, title: 'Role Fortunzy (Murni)', desc: 'Di atas Premium — prioritas akses & badge Fortunzy. Tanpa border/bubble.' },
+  { id: 'role-vip', role: 'vip', roleName: 'VIP', price: 45000, title: 'Role VIP (Murni)', desc: 'Tier elite dengan badge VIP emas-putih & akses penuh. Tanpa border/bubble.' },
+  { id: 'role-legend', role: 'legend', roleName: 'Legend', price: 75000, title: 'Role Legend (Murni)', desc: 'Tier tinggi dengan badge Legend ungu-biru & akses penuh. Tanpa border/bubble.' },
+  { id: 'role-mythic', role: 'mythic', roleName: 'Mythic', price: 110000, title: 'Role Mythic (Murni)', desc: 'Tier langka di atas Legend sebelum Admin. Tanpa border/bubble.' },
+  { id: 'role-admin', role: 'admin', roleName: 'Admin', price: 250000, title: 'Role Admin (Murni)', desc: 'Role tertinggi yang bisa dibeli + badge mahkota Admin. Tanpa border/bubble.' }
+];
+
+if (!window.walletState) window.walletState = {
+  saldo: 0, bonus_limit: 0, owned_items: [], equipped_border: '', equipped_bubble: '', equipped_other: ''
+};
+var walletState = window.walletState;
+/* walletState initialized above */
+var shopItemsCache = [];
+var activeShopCat = 'limit';
+
+function sanitizeCssCode(raw) {
+  return String(raw || '').replace(/expression\s*\(|javascript:|url\s*\(|<|>|}/gi, '').trim();
+}
+
+function formatRupiah(n) {
+  return 'Rp ' + Math.max(0, Number(n) || 0).toLocaleString('id-ID');
+}
+
+function loadWalletLocal() {
+  try {
+    const raw = localStorage.getItem(WALLET_LOCAL_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      walletState = Object.assign(walletState, p || {});
+    }
+  } catch (e) {}
+}
+
+function saveWalletLocal() {
+  try {
+    localStorage.setItem(WALLET_LOCAL_KEY, JSON.stringify(walletState));
+  } catch (e) {}
+}
+
+function getWalletBonusLimit() {
+  return Math.max(0, Number((typeof walletState !== 'undefined' && walletState) ? walletState.bonus_limit : 0) || 0);
+}
+
+function consumeWalletBonusLimit() {
+  if (walletState.bonus_limit > 0) {
+    walletState.bonus_limit -= 1;
+    saveWalletLocal();
+    updateSaldoUI();
+    const au = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
+    if (au && au.id && !String(au.id).startsWith('local-') && typeof supabaseRpcUser === 'function') {
+      supabaseRpcUser('user_consume_bonus_limit', { p_user_id: au.id }).catch(() => {});
+    }
+  }
+}
+
+function applyWalletSaldoUpdate(newSaldo) {
+  if (Number.isFinite(newSaldo)) {
+    walletState.saldo = Math.max(0, newSaldo);
+    saveWalletLocal();
+    updateSaldoUI();
+  }
+}
+
+function getEquippedShopCode(cat) {
+  const id = cat === 'border' ? walletState.equipped_border
+    : cat === 'bubble' ? walletState.equipped_bubble
+    : walletState.equipped_other;
+  if (!id) return '';
+  const item = shopItemsCache.find(it => String(it.id) === String(id));
+  if (!item) return '';
+  return cat === 'lainnya' ? String(item.code || '').trim() : sanitizeCssCode(item.code);
+}
+
+function updateSaldoUI() {
+  const rp = formatRupiah((typeof walletState !== 'undefined' && walletState) ? walletState.saldo : 0);
+  const bl = `${getWalletBonusLimit()}`;
+  const hTxt = document.getElementById('headerSaldoText');
+  const dBadge = document.getElementById('drawerSaldoBadge');
+  const pmSaldo = document.getElementById('pmSaldoText');
+  const pmBonus = document.getElementById('pmBonusLimitText');
+  const sVal = document.getElementById('shopSaldoValue');
+  const sBonus = document.getElementById('shopBonusLimitValue');
+  if (hTxt) hTxt.textContent = rp;
+  if (dBadge) dBadge.textContent = rp;
+  if (pmSaldo) pmSaldo.textContent = rp;
+  if (pmBonus) pmBonus.textContent = bl;
+  if (sVal) sVal.textContent = rp;
+  if (sBonus) sBonus.textContent = `${bl} Limit`;
+}
+
+function showShopFeedback(msg, ok = true) {
+  const el = document.getElementById('shopFeedback');
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.className = ok
+    ? 'mb-3 text-xs px-3.5 py-2.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-100 shrink-0'
+    : 'mb-3 text-xs px-3.5 py-2.5 rounded-xl border border-red-400/35 bg-red-500/15 text-red-100 shrink-0';
+  el.textContent = msg;
+}
+
+async function fetchWalletAndShop() {
+  loadWalletLocal();
+  updateSaldoUI();
+  if (typeof supabaseRpcUser !== 'function') return;
+  try {
+    const items = await supabaseRpcUser('shop_list_items', {});
+    if (Array.isArray(items)) shopItemsCache = items;
+  } catch (e) {}
+
+  const au = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
+  if (au && au.id && !String(au.id).startsWith('local-')) {
+    try {
+      const w = await supabaseRpcUser('user_get_wallet', { p_user_id: au.id });
+      if (w && w.ok) {
+        if (au.username && String(au.username).toLowerCase() === 'zam' && au.role !== 'developer') {
+          au.role = 'developer';
+          saveAuthUser(au);
+          saveUserRole({ role: 'developer', roleName: 'Developer', isUnlimited: true, dailyLimit: 0, isPermanent: true, expiresAt: null, code: 'DEV' });
+          if (typeof updateHeaderUserUI === 'function') updateHeaderUserUI();
+        }
+        walletState.saldo = Number(w.saldo) || 0;
+        walletState.bonus_limit = Number(w.bonus_limit) || 0;
+        walletState.owned_items = Array.isArray(w.owned_items) ? w.owned_items : [];
+        walletState.equipped_border = w.equipped_border || '';
+        walletState.equipped_bubble = w.equipped_bubble || '';
+        walletState.equipped_other = w.equipped_other || '';
+        saveWalletLocal();
+        updateSaldoUI();
+        if (typeof updateLimitUI === 'function') updateLimitUI();
+      }
+    } catch (e) {}
+  }
+  renderShopItems();
+}
+
+function renderShopItems() {
+  const grid = document.getElementById('shopItemsGrid');
+  if (!grid) return;
+
+  if (activeShopCat === 'limit') {
+    grid.innerHTML = SHOP_LIMIT_PACKAGES.map(p => `
+      <div class="shop-item-card">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-bold text-white">${escapeChatHtml(p.title)}</div>
+            <span class="text-[11px] font-mono font-bold text-emerald-300">${formatRupiah(p.price)}</span>
+          </div>
+          <p class="text-[11px] text-white/65 mt-1 leading-snug">${escapeChatHtml(p.desc)}</p>
+        </div>
+        <button type="button" data-buy-limit="${p.limit}" data-buy-price="${p.price}" class="btn-white w-full h-9 rounded-xl text-xs font-bold">Tukar Saldo</button>
+      </div>
+    `).join('');
+    return;
+  }
+
+  if (activeShopCat === 'role') {
+    grid.innerHTML = SHOP_ROLE_PACKAGES.map(p => `
+      <div class="shop-item-card">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-bold text-white">${escapeChatHtml(p.title)}</div>
+            <span class="text-[11px] font-mono font-bold text-emerald-300">${formatRupiah(p.price)}</span>
+          </div>
+          <p class="text-[11px] text-white/65 mt-1 leading-snug">${escapeChatHtml(p.desc)}</p>
+        </div>
+        <button type="button" data-buy-role="${p.role}" data-buy-rolename="${escapeChatHtml(p.roleName)}" data-buy-price="${p.price}" class="btn-white w-full h-9 rounded-xl text-xs font-bold">Tukar ke ${escapeChatHtml(p.roleName)}</button>
+      </div>
+    `).join('');
+    return;
+  }
+
+  const list = shopItemsCache.filter(it => it.category === activeShopCat);
+  if (!list.length) {
+    grid.innerHTML = `<div class="col-span-full text-center text-xs text-white/60 py-10">Belum ada item ${activeShopCat} yang ditambahkan admin.</div>`;
+    return;
+  }
+
+  const owned = Array.isArray(walletState.owned_items) ? walletState.owned_items.map(String) : [];
+  const equippedId = activeShopCat === 'border' ? walletState.equipped_border
+    : activeShopCat === 'bubble' ? walletState.equipped_bubble
+    : walletState.equipped_other;
+
+  grid.innerHTML = list.map(it => {
+    const isOwned = owned.includes(String(it.id));
+    const isEquipped = String(equippedId) === String(it.id);
+    const safe = sanitizeCssCode(it.code);
+    const previewHtml = it.category === 'border'
+      ? `<div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0" style="${escapeChatHtml(safe)}">Z</div>`
+      : it.category === 'bubble'
+        ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`
+        : `<span class="custom-badge-pill">${escapeChatHtml(String(it.code || '').slice(0, 22))}</span>`;
+
+    const btnHtml = isEquipped
+      ? `<button type="button" data-equip-cat="${it.category}" data-equip-id="" class="w-full h-9 rounded-xl bg-white/15 border border-white/30 text-white text-xs font-bold hover:bg-white/25 transition">Lepas</button>`
+      : isOwned
+        ? `<button type="button" data-equip-cat="${it.category}" data-equip-id="${escapeChatHtml(it.id)}" class="btn-white w-full h-9 rounded-xl text-xs font-bold">Pakai</button>`
+        : `<button type="button" data-buy-item="${escapeChatHtml(it.id)}" data-buy-name="${escapeChatHtml(it.name)}" data-buy-price="${it.price}" class="btn-white w-full h-9 rounded-xl text-xs font-bold">Beli • ${formatRupiah(it.price)}</button>`;
+
+    return `
+      <div class="shop-item-card">
+        <div class="flex items-center gap-3 min-w-0">
+          ${previewHtml}
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-white truncate">${escapeChatHtml(it.name)}</div>
+            <div class="text-[11px] font-mono ${isOwned ? 'text-white/60' : 'text-emerald-300'}">${isOwned ? (isEquipped ? 'Sedang dipakai' : 'Dimiliki') : formatRupiah(it.price)}</div>
+          </div>
+        </div>
+        ${it.description ? `<p class="text-[11px] text-white/65 leading-snug">${escapeChatHtml(it.description)}</p>` : ''}
+        ${btnHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function openShopModal(cat = 'limit') {
+  activeShopCat = cat;
+  const modal = document.getElementById('shopModal');
+  if (!modal) return;
+  document.getElementById('profileMenuModal')?.classList.add('hidden');
+  document.getElementById('shopFeedback')?.classList.add('hidden');
+  document.querySelectorAll('#shopCatTabs [data-shopcat]').forEach(el => {
+    el.classList.toggle('active', el.dataset.shopcat === activeShopCat);
+  });
+  modal.classList.remove('hidden');
+  fetchWalletAndShop();
+  if (window.lucide) lucide.createIcons();
+}
+
+function setupSaldoShop() {
+  loadWalletLocal();
+  updateSaldoUI();
+
+  document.getElementById('headerSaldoBtn')?.addEventListener('click', () => openShopModal('limit'));
+  document.getElementById('navShopBtn')?.addEventListener('click', () => {
+    if (typeof closeDrawer === 'function') closeDrawer();
+    openShopModal('limit');
+  });
+  document.getElementById('pmOpenShopBtn')?.addEventListener('click', () => openShopModal('limit'));
+  document.getElementById('closeShopModalBtn')?.addEventListener('click', () => {
+    document.getElementById('shopModal')?.classList.add('hidden');
+  });
+  document.getElementById('shopModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'shopModal') e.currentTarget.classList.add('hidden');
+  });
+
+  document.getElementById('shopCatTabs')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-shopcat]');
+    if (!b) return;
+    activeShopCat = b.dataset.shopcat;
+    document.querySelectorAll('#shopCatTabs [data-shopcat]').forEach(el => el.classList.toggle('active', el === b));
+    renderShopItems();
+  });
+
+  document.getElementById('shopItemsGrid')?.addEventListener('click', async (e) => {
+    const au = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
+    if (!au || !au.id || String(au.id).startsWith('local-')) {
+      showShopFeedback('Login akun dulu untuk memakai saldo & toko.', false);
+      return;
+    }
+
+    const limBtn = e.target.closest('[data-buy-limit]');
+    if (limBtn) {
+      const limitAmt = Number(limBtn.dataset.buyLimit);
+      const price = Number(limBtn.dataset.buyPrice);
+      limBtn.disabled = true;
+      try {
+        const res = await supabaseRpcUser('user_exchange_limit', { p_user_id: au.id, p_limit_amount: limitAmt, p_price: price });
+        if (res && res.ok) {
+          walletState.saldo = Number(res.saldo) || 0;
+          walletState.bonus_limit = Number(res.bonus_limit) || 0;
+          saveWalletLocal();
+          updateSaldoUI();
+          if (typeof updateLimitUI === 'function') updateLimitUI();
+          showShopFeedback(`Berhasil! +${limitAmt} limit ditambahkan. Sisa saldo: ${formatRupiah(walletState.saldo)}.`, true);
+        } else {
+          showShopFeedback(res?.error || 'Gagal menukar limit.', false);
+        }
+      } catch (err) {
+        showShopFeedback('Gagal konek server saldo.', false);
+      } finally {
+        limBtn.disabled = false;
+      }
+      return;
+    }
+
+    const roleBtn = e.target.closest('[data-buy-role]');
+    if (roleBtn) {
+      const roleSlug = roleBtn.dataset.buyRole;
+      const roleName = roleBtn.dataset.buyRolename;
+      const price = Number(roleBtn.dataset.buyPrice);
+      roleBtn.disabled = true;
+      try {
+        const res = await supabaseRpcUser('user_exchange_role', { p_user_id: au.id, p_role: roleSlug, p_price: price });
+        if (res && res.ok) {
+          walletState.saldo = Number(res.saldo) || 0;
+          saveWalletLocal();
+          updateSaldoUI();
+          saveUserRole({
+            role: roleSlug,
+            roleName,
+            isUnlimited: true,
+            dailyLimit: 0,
+            isPermanent: true,
+            expiresAt: null,
+            code: 'SALDO'
+          });
+          au.role = roleSlug;
+          saveAuthUser(au);
+          if (typeof updateHeaderUserUI === 'function') updateHeaderUserUI();
+          if (typeof updateLimitUI === 'function') updateLimitUI();
+          if (typeof applyThemeByRole === 'function') applyThemeByRole(roleSlug);
+          showShopFeedback(`Berhasil! Role ${roleName} aktif (murni tanpa border/bubble).`, true);
+        } else {
+          showShopFeedback(res?.error || 'Gagal menukar role.', false);
+        }
+      } catch (err) {
+        showShopFeedback('Gagal konek server saldo.', false);
+      } finally {
+        roleBtn.disabled = false;
+      }
+      return;
+    }
+
+    const buyBtn = e.target.closest('[data-buy-item]');
+    if (buyBtn) {
+      const itemId = buyBtn.dataset.buyItem;
+      const itemName = buyBtn.dataset.buyName;
+      buyBtn.disabled = true;
+      try {
+        const res = await supabaseRpcUser('user_buy_item', { p_user_id: au.id, p_item_id: itemId });
+        if (res && res.ok) {
+          walletState.saldo = Number(res.saldo) || 0;
+          walletState.owned_items = Array.isArray(res.owned_items) ? res.owned_items : walletState.owned_items;
+          saveWalletLocal();
+          updateSaldoUI();
+          renderShopItems();
+          showShopFeedback(`Berhasil membeli "${itemName}"! Klik Pakai untuk mengaktifkannya di chat.`, true);
+        } else {
+          showShopFeedback(res?.error || 'Gagal membeli item.', false);
+        }
+      } catch (err) {
+        showShopFeedback('Gagal konek server toko.', false);
+      } finally {
+        buyBtn.disabled = false;
+      }
+      return;
+    }
+
+    const eqBtn = e.target.closest('[data-equip-cat]');
+    if (eqBtn) {
+      const cat = eqBtn.dataset.equipCat;
+      const itemId = eqBtn.dataset.equipId || '';
+      eqBtn.disabled = true;
+      try {
+        const res = await supabaseRpcUser('user_equip_item', { p_user_id: au.id, p_category: cat, p_item_id: itemId });
+        if (res && res.ok) {
+          walletState.equipped_border = res.equipped_border || '';
+          walletState.equipped_bubble = res.equipped_bubble || '';
+          walletState.equipped_other = res.equipped_other || '';
+          saveWalletLocal();
+          renderShopItems();
+          showShopFeedback(itemId ? 'Item berhasil dipakai di Chat Global!' : 'Item dilepas.', true);
+        } else {
+          showShopFeedback(res?.error || 'Gagal memperbarui item.', false);
+        }
+      } catch (err) {
+        showShopFeedback('Gagal konek server.', false);
+      } finally {
+        eqBtn.disabled = false;
+      }
+    }
+  });
+
+  setTimeout(fetchWalletAndShop, 800);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupSaldoShop);
+} else {
+  setupSaldoShop();
+}
+
+// Safety guard: pastikan menu login selalu muncul jika belum login
+(function enforceLoginGate() {
+  function check() {
+    try {
+      if (typeof loadAuthUser === 'function' && !loadAuthUser()) {
+        if (typeof openAuthOverlay === 'function') openAuthOverlay('login');
+        else {
+          const ov = document.getElementById('authOverlay');
+          if (ov) ov.classList.remove('hidden');
+        }
+      }
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(check, 50));
+  } else {
+    setTimeout(check, 50);
+  }
+})();

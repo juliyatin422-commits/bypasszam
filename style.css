@@ -1088,3 +1088,50 @@ body.theme-liquid .chat-shell {
   color: #09090b !important;
   border-color: #ffffff !important;
 }
+
+/* === Saldo & Toko Modal === */
+.shop-item-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.14);
+}
+.shop-item-card:hover {
+  background: rgba(255,255,255,0.09);
+  border-color: rgba(255,255,255,0.28);
+}
+.custom-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(255,255,255,0.16);
+  border: 1px solid rgba(255,255,255,0.28);
+  color: #fff;
+}
+#shopCatTabs .st-tab {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* === Role Baru: VIP, Legend, Mythic, Developer === */
+.role-ring-vip { background: linear-gradient(135deg, #fde68a, #f59e0b); padding: 2px; }
+.role-ring-legend { background: linear-gradient(135deg, #a78bfa, #38bdf8); padding: 2px; }
+.role-ring-mythic { background: linear-gradient(135deg, #fb7185, #f59e0b, #a855f7); padding: 2px; box-shadow: 0 0 12px rgba(251,113,133,0.45); }
+.role-ring-developer { background: linear-gradient(135deg, #22d3ee, #ffffff, #38bdf8); padding: 2.5px; box-shadow: 0 0 14px rgba(56,189,248,0.65); }
+
+.rbadge-vip { background: rgba(245,158,11,0.2); border: 1px solid rgba(253,230,138,0.45); color: #fde68a; }
+.rbadge-legend { background: rgba(167,139,250,0.22); border: 1px solid rgba(56,189,248,0.45); color: #dbeafe; }
+.rbadge-mythic { background: linear-gradient(135deg, rgba(251,113,133,0.25), rgba(168,85,247,0.25)); border: 1px solid rgba(251,113,133,0.5); color: #ffe4e6; }
+.rbadge-developer { background: linear-gradient(135deg, rgba(34,211,238,0.25), rgba(255,255,255,0.2)); border: 1px solid rgba(103,232,249,0.65); color: #ecfeff; }
+
+.bubble-vip { background: linear-gradient(135deg, rgba(120,53,15,0.35), rgba(24,24,27,0.7)); border: 1px solid rgba(253,230,138,0.28); }
+.bubble-legend { background: linear-gradient(135deg, rgba(59,7,100,0.35), rgba(12,74,110,0.45)); border: 1px solid rgba(125,211,252,0.28); }
+.bubble-mythic { background: linear-gradient(135deg, rgba(136,19,55,0.38), rgba(88,28,135,0.38)); border: 1px solid rgba(251,113,133,0.35); }
+.bubble-developer { background: linear-gradient(135deg, rgba(8,51,68,0.55), rgba(15,23,42,0.75)); border: 1px solid rgba(103,232,249,0.45); box-shadow: 0 0 18px rgba(34,211,238,0.16); }
