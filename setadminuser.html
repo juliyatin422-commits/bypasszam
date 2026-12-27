@@ -126,7 +126,7 @@
             <input id="newStickerNameInput" type="text" placeholder="Nama stiker (cth: Halah Nyocot)" class="lg-input h-10 px-3.5 rounded-xl text-xs sm:col-span-1" />
             <label class="lg-soft h-10 px-3.5 rounded-xl text-xs font-medium text-white flex items-center justify-center gap-2 cursor-pointer hover:bg-white/15 transition">
               <i data-lucide="image-plus" class="w-4 h-4"></i>
-              <span id="newStickerFileLabel">Pilih Gambar Stiker</span>
+              <span id="newStickerFileLabel">Pilih Gambar / GIF Stiker</span>
               <input id="newStickerFileInput" type="file" accept="image/*" class="hidden" />
             </label>
             <button id="uploadGlobalStickerBtn" type="button" class="btn-white h-10 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5">
@@ -467,6 +467,18 @@
 
     function convertFileToWaSticker(file, withWhiteBorder) {
       return new Promise((resolve, reject) => {
+        const isGif = file && (file.type === 'image/gif' || /\.gif$/i.test(file.name || ''));
+        if (isGif) {
+          if (file.size > 850 * 1024) {
+            reject(new Error('Ukuran GIF maksimal 850 KB.'));
+            return;
+          }
+          const gifReader = new FileReader();
+          gifReader.onerror = reject;
+          gifReader.onload = () => resolve(String(gifReader.result || ''));
+          gifReader.readAsDataURL(file);
+          return;
+        }
         const reader = new FileReader();
         reader.onerror = reject;
         reader.onload = () => {
@@ -577,7 +589,7 @@
         document.getElementById('newStickerPreviewImg').src = pendingGlobalStickerData;
         document.getElementById('newStickerPreviewWrap').classList.remove('hidden');
       } catch (err) {
-        setStickerStatus('Gagal memproses gambar.', true);
+        setStickerStatus(err && err.message ? err.message : 'Gagal memproses gambar.', true);
       }
     });
 
