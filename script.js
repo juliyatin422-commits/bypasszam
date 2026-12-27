@@ -47,7 +47,10 @@ function getBorderImgUrl(code) {
   const s = String(code || '').trim();
   if (!s.toLowerCase().startsWith('img:')) return '';
   const url = s.slice(4).trim();
-  if (/^https?:\/\//i.test(url) || /^borders\/[a-zA-Z0-9_.-]+\.(png|webp|gif)$/i.test(url)) return url;
+  if (/^data:image\/(png|webp|gif|jpeg|jpg);base64,/i.test(url)) return url;
+  if (/^https?:\/\//i.test(url)) return url;
+  const clean = url.replace(/^\/+/, '');
+  if (/^borders\/[a-zA-Z0-9_.-]+\.(png|webp|gif)$/i.test(clean)) return '/' + clean;
   return '';
 }
 
@@ -2353,6 +2356,25 @@ function setupAuthAndProfileUI() {
     avatarFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      if (isGif) {
+        if (file.size > 850 * 1024) {
+          showToast('Ukuran GIF maksimal 850 KB.');
+          e.target.value = '';
+          return;
+        }
+        const gifReader = new FileReader();
+        gifReader.onload = () => {
+          const dataUrl = String(gifReader.result || '');
+          selectedAvatarDraft = { id: 'custom', url: dataUrl };
+          renderAvatarGrid();
+          setAvatarPreview(dataUrl, 'U');
+          showToast('GIF animasi siap disimpan sebagai foto profil!');
+        };
+        gifReader.readAsDataURL(file);
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
@@ -2575,7 +2597,7 @@ function renderChatMessages() {
          </div>`
       : '';
 
-    const isStickerMsg = !m.message && !m.audio_url && m.image_url && (m.image_url.startsWith('data:image/svg+xml') || m.image_url.includes('sticker.ly') || m.image_url.includes('stickerly') || m.image_url.includes('klipy.com') || m.image_url.includes('giphy.com') || m.image_url.startsWith('data:image/webp') || m.image_url.startsWith('data:image/png;base64,iVBOR') && m.image_url.length < 320000);
+    const isStickerMsg = !m.message && !m.audio_url && m.image_url && (m.image_url.startsWith('data:image/svg+xml') || m.image_url.includes('sticker.ly') || m.image_url.includes('stickerly') || m.image_url.includes('klipy.com') || m.image_url.includes('giphy.com') || m.image_url.startsWith('data:image/gif') || m.image_url.startsWith('data:image/webp') || m.image_url.startsWith('data:image/png;base64,iVBOR') && m.image_url.length < 320000);
     const imgHtml = m.image_url
       ? (isStickerMsg
           ? `<img src="${escapeChatHtml(m.image_url)}" alt="Stiker" class="chat-sticker-img" loading="lazy" />`
@@ -2811,6 +2833,24 @@ function setupGlobalChatUI() {
     imgInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      if (isGif) {
+        if (file.size > 850 * 1024) {
+          showToast('Ukuran GIF maksimal 850 KB.');
+          e.target.value = '';
+          return;
+        }
+        const gifReader = new FileReader();
+        gifReader.onload = () => {
+          chatPendingImage = String(gifReader.result || '');
+          const th = document.getElementById('chatImgPreviewThumb');
+          if (th) th.src = chatPendingImage;
+          document.getElementById('chatImgPreviewBar')?.classList.remove('hidden');
+        };
+        gifReader.readAsDataURL(file);
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
@@ -3077,6 +3117,28 @@ function setupWaStickerPicker() {
     customInp.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      if (isGif) {
+        if (file.size > 850 * 1024) {
+          showToast('Ukuran GIF stiker maksimal 850 KB.');
+          e.target.value = '';
+          return;
+        }
+        const gifReader = new FileReader();
+        gifReader.onload = () => {
+          const url = String(gifReader.result || '');
+          const mine = loadCustomStickers();
+          mine.push({ id: 'my-' + Date.now(), name: file.name.replace(/\.[^.]+$/, ''), url });
+          saveCustomStickers(mine);
+          activeStickerCat = 'mine';
+          panel?.querySelectorAll('.st-tab').forEach(b => b.classList.toggle('active', b.dataset.stcat === 'mine'));
+          renderStickerGrid(false);
+          showToast('Stiker GIF animasi berhasil dibuat!');
+        };
+        gifReader.readAsDataURL(file);
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
