@@ -1275,3 +1275,41 @@ body.theme-liquid .chat-shell {
 .bz-frame-void-galaxy .bz-orn-top { filter: drop-shadow(0 0 8px rgba(192,132,252,0.95)); }
 .bz-frame-void-galaxy .bz-dot-l { background: #ec4899; box-shadow: 0 0 8px #ec4899; }
 .bz-frame-void-galaxy .bz-dot-b { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+
+/* === PNG Overlay Avatar Border Frame (e.g. img:borders/galaksi.png) === */
+.bz-img-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  overflow: visible !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+.bz-img-frame > img.bz-av-inner,
+.bz-img-frame > .role-avatar-fb,
+.bz-img-frame > .bz-fb {
+  position: relative;
+  z-index: 1;
+  width: 82%;
+  height: 82%;
+  border-radius: 9999px;
+  object-fit: cover;
+}
+.bz-img-frame > img.bz-frame-overlay {
+  position: absolute;
+  z-index: 4;
+  top: 48%;
+  left: 50%;
+  width: 138%;
+  height: 138%;
+  max-width: none !important;
+  transform: translate(-50%, -50%);
+  background: transparent !important;
+  pointer-events: none;
+  object-fit: contain;
+  max-width: none !important;
+  max-height: none !important;
+}
