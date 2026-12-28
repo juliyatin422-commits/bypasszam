@@ -1,0 +1,1877 @@
+#!/usr/bin/env node
+// Bot Telegram admin bypasszam.web.id
+// Tanpa dependency. Butuh Node 18+.
+// Kredensial dibaca dari environment variable (jangan ditulis di file).
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execAsync = promisify(exec);
+
+const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '');
+const SB_URL = String(process.env.SUPABASE_URL || 'https://vwbbhxuyleesjtpezxet.supabase.co').replace(/\/+$/, '');
+const SB_KEY = String(process.env.SUPABASE_ANON_KEY || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4').trim();
+let SB_ADMIN_PASSWORD = String(process.env.SUPABASE_ADMIN_PASSWORD || ADMIN_PASSWORD);
+const ALLOWED_CHATS = String(process.env.ADMIN_CHAT_IDS || '')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+
+const SITE = 'https://bypasszam.web.id';
+const BANNER_URL = 'https://files.catbox.moe/2ct61j.mp4';
+const AI_ENDPOINT = process.env.AI_ENDPOINT || 'https://bintangapi.my.id/api/aichat/deep-v4';
+const HERMES_URL = (process.env.HERMES_API_URL || 'http://127.0.0.1:8642').replace(/\/+$/, '');
+const HERMES_MODEL = process.env.HERMES_MODEL || 'hermes-agent';
+const BOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const HERMES_ENV_FILE = process.env.HERMES_ENV_FILE || path.resolve(BOT_DIR, '..', '..', 'infra', 'hermes-data', '.env');
+const AGENT_ROOT = process.env.AGENT_ROOT || path.resolve(BOT_DIR, '..');
+const AGENT_MAX_STEPS = 6;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const ADMINS = new Set();            // chat id yang sudah login
+const PENDING = new Map();           // chat id -> wizard state
+
+// ---------------------------------------------------------------------------
+// Telegram helpers
+// ---------------------------------------------------------------------------
+
+const API = `https://api.telegram.org/bot${TOKEN}`;
+
+async function tg(method, body = {}) {
+  const res = await fetch(`${API}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!data || !data.ok) {
+    throw new Error(data?.description || `Telegram HTTP ${res.status}`);
+  }
+  return data.result;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function chunkText(text, size = 4000) {
+  const s = String(text || '');
+  if (s.length <= size) return [s];
+  const out = [];
+  for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+  return out;
+}
+
+async function send(chatId, text, extra = {}) {
+  const parts = chunkText(text);
+  for (let i = 0; i < parts.length; i++) {
+    const body = { chat_id: chatId, text: parts[i], disable_web_page_preview: true, ...extra };
+    if (i < parts.length - 1) delete body.reply_markup;
+    await tg('sendMessage', body);
+  }
+}
+
+async function edit(chatId, messageId, text, extra = {}) {
+  try {
+    await tg('editMessageText', {
+      chat_id: chatId, message_id: messageId, text, disable_web_page_preview: true, ...extra,
+    });
+  } catch (e) {
+    // pesan sama / sudah dihapus -> abaikan
+  }
+}
+
+async function answerCb(id, text = '') {
+  try {
+    await tg('answerCallbackQuery', { callback_query_id: id, text });
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------
+// Supabase helpers
+// ---------------------------------------------------------------------------
+
+function sbHeaders(extra = {}) {
+  const h = { apikey: SB_KEY, 'Content-Type': 'application/json', ...extra };
+  if (SB_KEY.startsWith('eyJ')) h.Authorization = `Bearer ${SB_KEY}`;
+  return h;
+}
+
+async function sbRpc(name, body = {}) {
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: sbHeaders(),
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) {}
+  if (!res.ok) {
+    const msg = (data && (data.message || data.error || data.hint)) || `HTTP ${res.status}`;
+    throw new Error(String(msg));
+  }
+  return data;
+}
+
+async function sbAdminRpc(name, body = {}) {
+  if (!SB_ADMIN_PASSWORD) {
+    throw new Error('SUPABASE_ADMIN_PASSWORD belum diatur. Isi dengan password admin panel bypasszam.web.id.');
+  }
+  let data;
+  try {
+    data = await sbRpc(name, { p_password: SB_ADMIN_PASSWORD, ...body });
+  } catch (e) {
+    if (/unauthorized/i.test(e.message)) {
+      throw new Error(
+        'Password admin website ditolak server. Isi secret SUPABASE_ADMIN_PASSWORD dengan password yang bisa dipakai login di bypasszam.web.id/setadminredem.',
+      );
+    }
+    throw e;
+  }
+  if (data && typeof data === 'object' && data.ok === false) {
+    throw new Error(data.message || 'Ditolak server');
+  }
+  return data;
+}
+
+async function getConfigRow() {
+  const res = await fetch(`${SB_URL}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`, {
+    headers: sbHeaders(),
+  });
+  if (!res.ok) throw new Error(`Gagal memuat app_config (HTTP ${res.status})`);
+  const rows = await res.json();
+  return (Array.isArray(rows) && rows[0]) || { api_key: '', proxy_url: '' };
+}
+
+async function saveConfigRow(cfg) {
+  const res = await fetch(`${SB_URL}/rest/v1/app_config?on_conflict=id`, {
+    method: 'POST',
+    headers: sbHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+    body: JSON.stringify({
+      id: 'global',
+      api_key: cfg.api_key || '',
+      proxy_url: cfg.proxy_url || '',
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error(`Gagal menyimpan app_config (HTTP ${res.status}) ${t.slice(0, 120)}`);
+  }
+}
+
+async function listUsers() {
+  const data = await sbAdminRpc('admin_list_users');
+  return Array.isArray(data) ? data : [];
+}
+
+async function findUser(query) {
+  const q = String(query || '').trim().replace(/^@/, '').toLowerCase();
+  if (!q) return null;
+  const users = await listUsers();
+  return (
+    users.find((u) => String(u.id).toLowerCase() === q) ||
+    users.find((u) => String(u.username || '').toLowerCase() === q) ||
+    users.find((u) => String(u.username || '').toLowerCase().includes(q)) ||
+    null
+  );
+}
+
+async function getRoles() {
+  const data = await sbRpc('public_get_roles', {});
+  return Array.isArray(data) ? data : [];
+}
+
+// ---------------------------------------------------------------------------
+// AI + Agent terminal
+// ---------------------------------------------------------------------------
+
+function siteContext() {
+  try {
+    return fs.readFileSync(path.join(BOT_DIR, 'site-context.md'), 'utf8').trim();
+  } catch (e) {
+    return 'bypasszam.web.id adalah website tools bypass link dan detector dengan akun, role, redeem kode, saldo, dan toko.';
+  }
+}
+
+async function askAI(prompt) {
+  const url = `${AI_ENDPOINT}?text=${encodeURIComponent(prompt)}`;
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(90000) });
+  } catch (e) {
+    throw new Error(`Tidak bisa menghubungi layanan AI (${e.message})`);
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) {}
+  if (!res.ok || !data || data.success === false) {
+    throw new Error(`Layanan AI gagal (HTTP ${res.status})`);
+  }
+  const answer = String(data.response || data.result || data.message || '').trim();
+  if (!answer) throw new Error('Layanan AI tidak memberi jawaban.');
+  return answer;
+}
+
+function aiCodeSpec(roles) {
+  const roleList = roles.map((r) => r.slug).join(', ') || 'gratis, premium';
+  return (
+    'Fitur khusus admin: kamu bisa membuat kode redeem role dan kode saldo langsung di website. ' +
+    'Jika admin meminta membuat kode, balas dengan penjelasan singkat lalu TEPAT satu blok kode berlabel "kode" berisi satu baris perintah, contoh:\n' +
+    '```kode\nkodesaldo 10000 5 zam-SALDO\n```\n' +
+    'atau kode role:\n' +
+    '```kode\nkode premium 7 5 zam-PREM7\n```\n' +
+    'Aturan format:\n' +
+    '- kode <role> <durasi> <orang> [kode]\n' +
+    '- kodesaldo <saldo> <orang> [kode]\n' +
+    'Durasi: angka = hari, 2j = jam, 30m = menit, perm = permanen. "orang" = maksimal pemakaian (minimal 1). ' +
+    'Kode custom opsional; kalau admin tidak menyebut kode, tulis "acak" atau hilangkan. ' +
+    'Role yang tersedia: ' + roleList + '. ' +
+    'Bot akan menjalankan baris di blok "kode" itu otomatis. Jangan buat blok "kode" jika admin tidak minta membuat kode.\n\n'
+  );
+}
+
+async function executeAiCode(chatId, raw, roles) {
+  const rawText = String(raw || '').trim();
+  if (!rawText) throw new Error('Format kode dari AI kosong.');
+
+  if (rawText.startsWith('{')) {
+    let req;
+    try {
+      req = JSON.parse(rawText);
+    } catch (e) {
+      throw new Error('Format kode dari AI tidak valid.');
+    }
+    if (!req || typeof req !== 'object') throw new Error('Format kode dari AI tidak valid.');
+    const type = String(req.type || '').toLowerCase().trim();
+    const code = normalizeCode(String(req.code || 'acak'));
+    if (!code) throw new Error('Kode dari AI tidak valid.');
+    const maxUses = Math.min(Math.max(parseInt(req.max_uses, 10) || 1, 1), 100000);
+    if (type === 'saldo') {
+      const amount = parseInt(String(req.amount ?? req.saldo_amount ?? '').replace(/[^0-9]/g, ''), 10);
+      if (!Number.isFinite(amount) || amount < 1) throw new Error('Nominal saldo dari AI tidak valid.');
+      await createSaldoFromWizard(chatId, { code, amount, maxUses }, true);
+      return;
+    }
+    if (type === 'role') {
+      const role = String(req.role || '').toLowerCase().trim();
+      if (!roles.some((r) => String(r.slug).toLowerCase() === role)) {
+        throw new Error(`Role "${role || '-'}" tidak ada. Role tersedia: ${roles.map((r) => r.slug).join(', ')}`);
+      }
+      const isPerm = req.is_permanent === true || req.is_permanent === 'true' || req.permanent === true;
+      let minutes = 0;
+      if (!isPerm) {
+        const days = Number(req.duration_days ?? req.days);
+        if (!Number.isFinite(days) || days <= 0 || days > 3650) {
+          throw new Error('Durasi role dari AI tidak valid.');
+        }
+        minutes = Math.round(days * 1440);
+      }
+      await createCodeFromWizard(
+        chatId,
+        { code, role, isPermanent: isPerm, durationMinutes: minutes, maxUses },
+        true,
+      );
+      return;
+    }
+    throw new Error('Jenis kode dari AI tidak dikenal.');
+  }
+
+  const parts = rawText.split(/\s+/);
+  const head = (parts.shift() || '').toLowerCase();
+  if (head === 'kodesaldo') {
+    const p = parseSaldoArgs(parts);
+    if (p.error) throw new Error(p.error);
+    await createSaldoFromWizard(chatId, p.data, true);
+    return;
+  }
+  if (head === 'kode') {
+    const p = parseRoleArgs(parts, roles);
+    if (p.error) throw new Error(p.error);
+    await createCodeFromWizard(chatId, p.data, true);
+    return;
+  }
+  throw new Error('Format kode dari AI tidak dikenal.');
+}
+
+async function handleAiChat(chatId, st, text) {
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  const history = Array.isArray(st.data.history) ? st.data.history : [];
+  const histText = history
+    .slice(-6)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Asisten'}: ${m.content}`)
+    .join('\n');
+  const isAdmin = ADMINS.has(chatId);
+  const roles = isAdmin ? await getRoles().catch(() => []) : [];
+  const prompt =
+    'Kamu adalah asisten AI untuk website bypasszam.web.id. Jawab dalam bahasa Indonesia yang ramah, jelas, dan singkat. ' +
+    'Gunakan pengetahuan tentang website berikut:\n\n' +
+    siteContext() +
+    '\n\n' +
+    (isAdmin ? aiCodeSpec(roles) : '') +
+    (histText ? `Riwayat percakapan:\n${histText}\n\n` : '') +
+    `User: ${text}\nAsisten:`;
+  const answer = await askAI(prompt);
+  history.push({ role: 'user', content: text }, { role: 'assistant', content: answer });
+  st.data.history = history.slice(-8);
+  const codeBlock = isAdmin ? answer.match(/```kode\s*\n([\s\S]*?)```/i) : null;
+  if (!codeBlock) {
+    await send(chatId, `🤖 ${answer.slice(0, 4000)}`);
+    return;
+  }
+  const shown = answer.replace(codeBlock[0], '').trim();
+  if (shown) await send(chatId, `🤖 ${shown.slice(0, 4000)}`);
+  try {
+    await executeAiCode(chatId, codeBlock[1], roles);
+  } catch (e) {
+    await send(chatId, `⚠️ Gagal membuat kode dari AI: ${e.message}`);
+  }
+}
+
+const AGENT_BLOCKED = [
+  /\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+\/(\s|$)/i,
+  /\brm\s+-[a-z]*f[a-z]*r[a-z]*\s+\/(\s|$)/i,
+  /\b(shutdown|reboot|poweroff|halt)\b/i,
+  /\bmkfs\b/i,
+  /\bdd\s+if=/i,
+  /\b(curl|wget)[^|]*\|\s*(sh|bash)\b/i,
+  /\bkill\s+-9\s+1\b/,
+  /\b(sudo|su)\b/,
+  /\bchmod\s+-R\s+777\s+\/(\s|$)/i,
+];
+
+function agentEnv() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/TOKEN|PASSWORD|SECRET|API_KEY|KEY/i.test(key) && !/^PATH$/i.test(key)) delete env[key];
+  }
+  return env;
+}
+
+function truncate(s, n) {
+  s = String(s || '').trim();
+  return s.length > n ? s.slice(0, n) + '\n... (dipotong)' : s;
+}
+
+function hermesKey() {
+  if (process.env.HERMES_API_KEY) return String(process.env.HERMES_API_KEY).trim();
+  try {
+    const txt = fs.readFileSync(HERMES_ENV_FILE, 'utf8');
+    const m = txt.match(/^\s*API_SERVER_KEY\s*=\s*(.+?)\s*$/m);
+    return m ? m[1].replace(/^["']|["']$/g, '') : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+async function askHermes(task) {
+  const key = hermesKey();
+  if (!key) throw new Error('API key Hermes belum ada');
+  const prompt =
+    'Kamu adalah Hermes Agent yang bekerja lewat terminal di server bot bypasszam.web.id.\n' +
+    `Folder kerja: ${AGENT_ROOT}\n` +
+    'Kamu bisa membaca file dan menjalankan perintah terminal di folder proyek. ' +
+    'Jangan tampilkan token, password, atau secret. Jawab dalam bahasa Indonesia yang singkat.\n\n' +
+    'Pengetahuan website:\n' +
+    siteContext() +
+    `\n\nTugas admin: ${task}`;
+  let res;
+  try {
+    res = await fetch(`${HERMES_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: HERMES_MODEL,
+        messages: [
+          { role: 'system', content: 'Kamu adalah Hermes Agent, agent terminal yang bisa membaca file dan menjalankan perintah di folder kerja.' },
+          { role: 'user', content: prompt },
+        ],
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+  } catch (e) {
+    throw new Error(`Hermes tidak bisa dihubungi (${e.message})`);
+  }
+  const raw = await res.text();
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) {}
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Hermes HTTP ${res.status}`);
+  }
+  if (data?.hermes?.failed) {
+    throw new Error(data?.hermes?.error || 'Hermes gagal menjalankan tugas');
+  }
+  const msg = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!msg) throw new Error('Hermes tidak memberi jawaban');
+  if (/No active credentials for provider|isn't available on custom/i.test(msg)) {
+    throw new Error('Provider 9Router belum tersambung. Hubungkan provider di dashboard 9Router dulu');
+  }
+  return msg;
+}
+
+async function runAgent(chatId, task) {
+  if (!task) {
+    await send(chatId, '🖥 AGENT TERMINAL\n\nKirim tugas untuk agent, contoh:\n/agent lihat isi folder dan jelaskan file website\n/agent cari file yang menyebut redeem lalu ringkas');
+    return;
+  }
+  await send(chatId, `🖥 Agent mulai bekerja...\nTugas: ${task}`);
+  try {
+    const hermesOut = await askHermes(task);
+    await send(chatId, `🖥 Hasil Hermes Agent:\n\n${hermesOut.slice(0, 4000)}`);
+    return;
+  } catch (e) {
+    console.log('Hermes gagal:', e.message);
+    await send(chatId, `⚠️ Hermes belum bisa menjawab: ${e.message}\nMencoba mode cadangan...`);
+  }
+  const log = [];
+  let prompt =
+    'Kamu adalah agent terminal di server bot bypasszam.web.id.\n' +
+    `Folder kerja: ${AGENT_ROOT}\n` +
+    'Kamu bisa membaca file dan menjalankan perintah bash di folder proyek lewat terminal.\n' +
+    'Aturan balasan (WAJIB dipatuhi):\n' +
+    '1. Jika perlu menjalankan perintah, balas HANYA dengan satu blok kode seperti:\n```sh\nls -la\n```\n' +
+    '2. Jangan menjelaskan dulu, langsung blok kode.\n' +
+    '3. Jika sudah cukup informasi, balas dengan awalan "JAWABAN:" lalu jawaban akhir untuk user.\n' +
+    '4. Jangan jalankan perintah berbahaya (hapus sistem, shutdown, sudo, dll).\n' +
+    '5. Jangan menampilkan token, password, atau secret.\n\n' +
+    'Pengetahuan website:\n' +
+    siteContext() +
+    `\n\nTugas user: ${task}\n\nRiwayat langkah:\n`;
+
+  for (let step = 1; step <= AGENT_MAX_STEPS; step++) {
+    await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+    let answer;
+    try {
+      answer = await askAI(prompt + (log.length ? log.join('\n') : '(belum ada)') + '\n\nLangkah berikutnya:');
+    } catch (e) {
+      await send(chatId, `⚠️ Gagal: ${e.message}`);
+      return;
+    }
+    const m = answer.match(/```(?:sh|bash|shell)?\s*\n([\s\S]*?)```/);
+    if (!m) {
+      const final = answer.replace(/^\s*JAWABAN:\s*/i, '').trim();
+      await send(chatId, `🖥 Hasil agent:\n\n${final.slice(0, 4000)}`);
+      return;
+    }
+    const cmd = m[1].trim();
+    if (!cmd) {
+      await send(chatId, `🖥 Hasil agent:\n\n${truncate(answer, 4000)}`);
+      return;
+    }
+    if (AGENT_BLOCKED.some((re) => re.test(cmd))) {
+      await send(chatId, `⛔ Perintah diblokir: ${truncate(cmd, 300)}`);
+      return;
+    }
+    let output = '';
+    try {
+      const r = await execAsync(cmd, { cwd: AGENT_ROOT, timeout: 20000, maxBuffer: 1024 * 1024, env: agentEnv() });
+      output = `${r.stdout || ''}${r.stderr || ''}`;
+    } catch (e) {
+      output = `${e.stdout || ''}${e.stderr || ''}${e.killed ? '\n(perintah dihentikan karena terlalu lama)' : ''}` || `(error: ${e.message})`;
+    }
+    output = truncate(output, 2500) || '(tidak ada output)';
+    await send(chatId, `▶️ ${truncate(cmd, 500)}\n${truncate(output, 1800)}`);
+    log.push(`Langkah ${step}:\nPerintah: ${cmd}\nOutput:\n${output}`);
+  }
+  await send(chatId, '⚠️ Agent mencapai batas langkah. Coba beri tugas yang lebih spesifik.');
+}
+
+// ---------------------------------------------------------------------------
+// Format helpers
+// ---------------------------------------------------------------------------
+
+function randomCode() {
+  let out = 'zam-';
+  const bytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i++) out += CODE_CHARS[bytes[i] % CODE_CHARS.length];
+  return out;
+}
+
+function normalizeCode(raw) {
+  let code = String(raw || '').trim();
+  if (!code) return '';
+  if (['acak', 'random', 'auto'].includes(code.toLowerCase())) return randomCode();
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(code)) return '';
+  if (!code.toLowerCase().startsWith('zam-')) code = 'zam-' + code;
+  return code;
+}
+
+function fmtDuration(mins, isPerm) {
+  if (isPerm) return 'Permanen';
+  const m = Number(mins) || 0;
+  if (m >= 1440 && m % 1440 === 0) return `${m / 1440} hari`;
+  if (m >= 60 && m % 60 === 0) return `${m / 60} jam`;
+  return `${m} menit`;
+}
+
+function roleLabel(roles, slug) {
+  const r = roles.find((x) => x.slug === slug);
+  return r ? r.name : slug;
+}
+
+function parseDurationToken(tok) {
+  const s = String(tok || '').toLowerCase().trim();
+  if (['perm', 'permanen', 'permanent', 'selamanya'].includes(s)) return { isPermanent: true, minutes: 0 };
+  const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(menit|mnt|m|jam|j|hari|h|d)?$/);
+  if (!m) return null;
+  const n = Number(m[1].replace(',', '.'));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const unit = m[2] || 'd';
+  let minutes;
+  if (unit === 'menit' || unit === 'mnt' || unit === 'm') minutes = Math.round(n);
+  else if (unit === 'jam' || unit === 'j') minutes = Math.round(n * 60);
+  else minutes = Math.round(n * 1440);
+  if (minutes < 1 || minutes > 3650 * 1440) return null;
+  return { isPermanent: false, minutes };
+}
+
+function resolveRole(roles, token) {
+  const q = String(token || '').toLowerCase().trim();
+  if (!q) return null;
+  return (
+    roles.find((r) => String(r.slug || '').toLowerCase() === q) ||
+    roles.find((r) => String(r.name || '').toLowerCase() === q) ||
+    null
+  );
+}
+
+function parseSaldoArgs(args) {
+  const [saldoTok, usesTok, codeTok] = args;
+  const amount = parseInt(String(saldoTok || '').replace(/[^0-9]/g, ''), 10);
+  if (!Number.isFinite(amount) || amount < 1) {
+    return { error: 'Format: kodesaldo <saldo> <untuk berapa orang> [kode]\nContoh: kodesaldo 10000 5 zam-SALDO' };
+  }
+  const uses = parseInt(usesTok, 10);
+  if (!Number.isFinite(uses) || uses < 1) {
+    return { error: 'Isi "untuk berapa orang" dengan angka minimal 1.\nContoh: kodesaldo 10000 5' };
+  }
+  const code = normalizeCode(codeTok || 'acak');
+  if (!code) return { error: 'Kode tidak valid. Pakai huruf/angka, contoh: zam-SALDO1' };
+  return { data: { code, amount, maxUses: Math.min(uses, 100000) } };
+}
+
+function parseRoleArgs(args, roles) {
+  if (args.length < 3) {
+    return {
+      error:
+        'Format: kode <role> <durasi> <untuk berapa orang> [kode]\n' +
+        'Contoh: kode premium 7 5 zam-PREM7\n' +
+        'Durasi: 7 = 7 hari, 2j = 2 jam, 30m = 30 menit, perm = permanen.',
+    };
+  }
+  const [roleTok, durTok, usesTok, codeTok] = args;
+  const role = resolveRole(roles, roleTok);
+  if (!role) {
+    return { error: `Role "${roleTok}" tidak ada.\nRole tersedia: ${roles.map((r) => r.slug).join(', ')}` };
+  }
+  const dur = parseDurationToken(durTok);
+  if (!dur) {
+    return { error: `Durasi "${durTok}" tidak valid. Contoh: 7 (hari), 2j (jam), 30m (menit), perm (permanen).` };
+  }
+  const uses = parseInt(usesTok, 10);
+  if (!Number.isFinite(uses) || uses < 1) {
+    return { error: 'Isi "untuk berapa orang" dengan angka minimal 1.\nContoh: kode premium 7 5' };
+  }
+  const code = normalizeCode(codeTok || 'acak');
+  if (!code) return { error: 'Kode tidak valid. Pakai huruf/angka, contoh: zam-PREM7' };
+  return {
+    data: {
+      code,
+      role: role.slug,
+      isPermanent: dur.isPermanent,
+      durationMinutes: dur.isPermanent ? 0 : dur.minutes,
+      maxUses: Math.min(uses, 100000),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Menus
+// ---------------------------------------------------------------------------
+
+function mainMenu() {
+  return {
+    text:
+      '🛡 MENU ADMIN\n\n' +
+      'Pilih menu di bawah. Perubahan langsung tersimpan ke website.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
+        [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
+        [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
+        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+      ],
+    },
+  };
+}
+
+function aiMenu() {
+  return {
+    text:
+      '🤖 MENU AI\n\n' +
+      'Tanya apa saja tentang bypasszam.web.id.\n\n' +
+      '💬 /ai <pertanyaan> — tanya AI\n' +
+      '🛠 Khusus admin, minta AI buat kode. Contoh:\n' +
+      '/ai buat kode saldo 10000 untuk 5 orang\n' +
+      '/ai buat kode premium 7 hari untuk 3 orang\n' +
+      '🖥 /agent <tugas> — Hermes Agent + 9Router (khusus admin)\n\n' +
+      'Ketik /batal untuk keluar.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '💬 Tanya AI', callback_data: 'ai:chat' }, { text: '🖥 Agent Terminal', callback_data: 'ai:agent' }],
+        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+function redeemMenu() {
+  return {
+    text:
+      '🔑 PANEL REDEEM\n\n' +
+      'Cara cepat, ketik langsung:\n' +
+      'kode premium 7 5 zam-PREM7\n' +
+      'kodesaldo 10000 5 zam-SALDO\n\n' +
+      'Atau pilih tombol di bawah.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '➕ Buat Kode Redeem', callback_data: 'c:new' }, { text: '💰 Buat Kode Saldo', callback_data: 'c:saldo' }],
+        [{ text: '📋 Daftar Kode', callback_data: 'c:list' }, { text: '🗑 Hapus Kode', callback_data: 'c:delmenu' }],
+        [{ text: '👑 Kelola Role', callback_data: 'r:menu' }, { text: '🔒 Ubah Password Admin', callback_data: 'p:change' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+function userMenu() {
+  return {
+    text:
+      '👥 PANEL USER\n\n' +
+      'Pilih tombol di bawah.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '📋 Daftar User', callback_data: 'u:list' }, { text: '🔍 Cari User', callback_data: 'u:find' }],
+        [{ text: '➕ Buat Akun', callback_data: 'u:new' }],
+        [{ text: '👑 Ubah Role', callback_data: 'u:role' }, { text: '⏯ Aktif/Nonaktif', callback_data: 'u:toggle' }],
+        [{ text: '🗑 Hapus User', callback_data: 'u:del' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+async function configMenu() {
+  const cfg = await getConfigRow();
+  return {
+    text:
+      '⚙️ PANEL KONFIGURASI\n\n' +
+      `API Key  : ${cfg.api_key ? String(cfg.api_key) : '(kosong)'}\n` +
+      `Proxy URL: ${cfg.proxy_url ? String(cfg.proxy_url) : '(kosong)'}`,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔐 Ubah API Key', callback_data: 'z:key' }, { text: '🌉 Ubah Proxy URL', callback_data: 'z:proxy' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+function roleKeyboard(prefix, roles) {
+  const rows = [];
+  const list = roles.slice(0, 12);
+  for (let i = 0; i < list.length; i += 2) {
+    const row = [];
+    const a = list[i];
+    row.push({ text: a.name || a.slug, callback_data: `${prefix}:${a.slug}` });
+    if (list[i + 1]) {
+      const b = list[i + 1];
+      row.push({ text: b.name || b.slug, callback_data: `${prefix}:${b.slug}` });
+    }
+    rows.push(row);
+  }
+  rows.push([{ text: '❌ Batal', callback_data: 'w:cancel' }]);
+  return { inline_keyboard: rows };
+}
+
+function durationKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: 'Permanen', callback_data: 'wz_dur:perm' }, { text: '1 Jam', callback_data: 'wz_dur:60' }],
+      [{ text: '1 Hari', callback_data: 'wz_dur:1440' }, { text: '7 Hari', callback_data: 'wz_dur:10080' }],
+      [{ text: '30 Hari', callback_data: 'wz_dur:43200' }, { text: 'Custom (hari)', callback_data: 'wz_dur:custom' }],
+      [{ text: '❌ Batal', callback_data: 'w:cancel' }],
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Wizard flows
+// ---------------------------------------------------------------------------
+
+function setPending(chatId, kind, step, data = {}) {
+  PENDING.set(chatId, { kind, step, data });
+}
+
+function clearPending(chatId) {
+  PENDING.delete(chatId);
+}
+
+async function startCreateCode(chatId, presetCode = '') {
+  if (presetCode) {
+    const code = normalizeCode(presetCode);
+    if (!code) {
+      await send(chatId, '❌ Kode tidak valid. Pakai huruf/angka, contoh: zam-ABC123');
+      return;
+    }
+    setPending(chatId, 'code', 'role', { code });
+    await askRole(chatId, 'code', `Pilih role untuk kode ${code}:`);
+    return;
+  }
+  setPending(chatId, 'code', 'code', {});
+  await send(chatId, '➕ BUAT KODE REDEEM\n\nLangkah 1/4: kirim kode redeem (contoh: zam-ABC123) atau ketik "acak" untuk membuat otomatis.');
+}
+
+async function startCreateSaldo(chatId) {
+  setPending(chatId, 'saldo', 'amount', {});
+  await send(chatId, '💰 BUAT KODE SALDO\n\nLangkah 1/3: kirim nominal saldo (angka), contoh: 10000');
+}
+
+async function askRole(chatId, kind, text) {
+  const roles = await getRoles();
+  if (!roles.length) throw new Error('Daftar role kosong.');
+  await send(chatId, text, { reply_markup: roleKeyboard('wz_role', roles) });
+}
+
+async function askDuration(chatId, code, roleName) {
+  await send(chatId, `Kode: ${code}\nRole: ${roleName}\n\nLangkah 3/4: pilih durasi role.`, {
+    reply_markup: durationKeyboard(),
+  });
+}
+
+async function createCodeFromWizard(chatId, data, keepPending = false) {
+  const result = await sbAdminRpc('admin_create_code', {
+    p_code: data.code,
+    p_role: data.role,
+    p_duration_minutes: data.isPermanent ? 0 : Number(data.durationMinutes || 0),
+    p_is_permanent: !!data.isPermanent,
+    p_max_uses: Number(data.maxUses || 1),
+    p_custom_daily_limit: null,
+    p_custom_is_unlimited: null,
+    p_reward_type: 'role',
+    p_saldo_amount: 0,
+  });
+  if (!result || result.ok !== true) throw new Error(result?.message || 'Gagal membuat kode');
+  const roles = await getRoles();
+  if (!keepPending) clearPending(chatId);
+  await send(
+    chatId,
+    '✅ Kode redeem dibuat\n\n' +
+      `Kode  : ${result.code || data.code}\n` +
+      `Role  : ${roleLabel(roles, data.role)}\n` +
+      `Durasi: ${fmtDuration(data.durationMinutes, data.isPermanent)}\n` +
+      `Untuk : ${data.maxUses} orang\n\n` +
+      'Langsung aktif di bypasszam.web.id.',
+  );
+}
+
+async function createSaldoFromWizard(chatId, data, keepPending = false) {
+  const result = await sbAdminRpc('admin_create_code', {
+    p_code: data.code,
+    p_role: 'gratis',
+    p_duration_minutes: 0,
+    p_is_permanent: true,
+    p_max_uses: Number(data.maxUses || 1),
+    p_custom_daily_limit: null,
+    p_custom_is_unlimited: null,
+    p_reward_type: 'saldo',
+    p_saldo_amount: Number(data.amount || 0),
+  });
+  if (!result || result.ok !== true) throw new Error(result?.message || 'Gagal membuat kode saldo');
+  if (!keepPending) clearPending(chatId);
+  await send(
+    chatId,
+    '✅ Kode saldo dibuat\n\n' +
+      `Kode : ${result.code || data.code}\n` +
+      `Saldo: Rp ${Number(data.amount).toLocaleString('id-ID')}\n` +
+      `Untuk: ${data.maxUses} orang\n\n` +
+      'Langsung aktif di bypasszam.web.id.',
+  );
+}
+
+const QUICK_CODE_HELP =
+  '➕ BUAT KODE REDEEM\n\n' +
+  'Kirim satu baris:\n' +
+  'kode <role> <durasi> <orang> [kode]\n\n' +
+  'Contoh:\n' +
+  'kode premium 7 5\n' +
+  'kode vip perm 10 zam-VIP10\n\n' +
+  'Durasi: 7 = 7 hari, 2j = 2 jam, 30m = 30 menit, perm = permanen.\n' +
+  'Kode custom opsional (kosong = acak).\n' +
+  'Ketik /batal untuk keluar.';
+
+const QUICK_SALDO_HELP =
+  '💰 BUAT KODE SALDO\n\n' +
+  'Kirim satu baris:\n' +
+  'kodesaldo <saldo> <orang> [kode]\n\n' +
+  'Contoh:\n' +
+  'kodesaldo 10000 5\n' +
+  'kodesaldo 50000 10 zam-HEMAT\n\n' +
+  'Kode custom opsional (kosong = acak).\n' +
+  'Ketik /batal untuk keluar.';
+
+async function runQuickLine(chatId, text) {
+  const parts = String(text || '').trim().split(/\s+/);
+  const head = (parts.shift() || '').toLowerCase();
+  const st = PENDING.get(chatId);
+  const keep = !!(st && String(st.kind || '').startsWith('quick'));
+  if (head === 'kodesaldo' || head === 'buatsaldo') {
+    const p = parseSaldoArgs(parts);
+    if (p.error) {
+      await send(chatId, p.error);
+      return;
+    }
+    await createSaldoFromWizard(chatId, p.data, keep);
+    return;
+  }
+  if (head === 'kode' || head === 'buatkode') {
+    const roles = await getRoles();
+    const p = parseRoleArgs(parts, roles);
+    if (p.error) {
+      await send(chatId, p.error);
+      return;
+    }
+    await createCodeFromWizard(chatId, p.data, keep);
+    return;
+  }
+  await send(chatId, 'Format:\nkode <role> <durasi> <orang> [kode]\nkodesaldo <saldo> <orang> [kode]');
+}
+
+async function advanceWizard(chatId, st, text) {
+  const input = String(text || '').trim();
+
+  if (st.kind === 'quick_code' || st.kind === 'quick_saldo') {
+    if (/^(kode|kodesaldo|buatkode|buatsaldo)\b/i.test(input)) {
+      await runQuickLine(chatId, input);
+    } else {
+      await runQuickLine(chatId, (st.kind === 'quick_saldo' ? 'kodesaldo ' : 'kode ') + input);
+    }
+    return;
+  }
+
+  if (st.kind === 'agent_task') {
+    clearPending(chatId);
+    await runAgent(chatId, input);
+    return;
+  }
+
+  if (st.kind === 'code') {
+    if (st.step === 'code') {
+      const code = normalizeCode(input);
+      if (!code) {
+        await send(chatId, '❌ Kode tidak valid. Contoh: zam-ABC123 atau ketik "acak".');
+        return;
+      }
+      st.data.code = code;
+      st.step = 'role';
+      await askRole(chatId, 'code', `Kode: ${code}\n\nLangkah 2/4: pilih role.`);
+      return;
+    }
+    if (st.step === 'dur_custom') {
+      const days = Number(input.replace(',', '.'));
+      if (!Number.isFinite(days) || days <= 0 || days > 3650) {
+        await send(chatId, '❌ Masukkan jumlah hari yang valid (1-3650).');
+        return;
+      }
+      st.data.isPermanent = false;
+      st.data.durationMinutes = Math.round(days * 1440);
+      st.step = 'uses';
+      await send(chatId, `Durasi: ${fmtDuration(st.data.durationMinutes, false)}\n\nLangkah 4/4: berapa maksimal pemakaian kode? (contoh: 1, 5, 100)`);
+      return;
+    }
+    if (st.step === 'uses') {
+      const uses = parseInt(input, 10);
+      if (!Number.isFinite(uses) || uses < 1) {
+        await send(chatId, '❌ Masukkan angka minimal 1.');
+        return;
+      }
+      st.data.maxUses = uses;
+      await createCodeFromWizard(chatId, st.data);
+      return;
+    }
+    return;
+  }
+
+  if (st.kind === 'saldo') {
+    if (st.step === 'amount') {
+      const amount = parseInt(input.replace(/[^0-9]/g, ''), 10);
+      if (!Number.isFinite(amount) || amount < 1) {
+        await send(chatId, '❌ Masukkan nominal saldo lebih dari 0. Contoh: 10000');
+        return;
+      }
+      st.data.amount = amount;
+      st.step = 'uses';
+      await send(chatId, `Nominal: Rp ${amount.toLocaleString('id-ID')}\n\nLangkah 2/3: berapa maksimal pemakaian kode? (contoh: 1)`);
+      return;
+    }
+    if (st.step === 'uses') {
+      const uses = parseInt(input, 10);
+      if (!Number.isFinite(uses) || uses < 1) {
+        await send(chatId, '❌ Masukkan angka minimal 1.');
+        return;
+      }
+      st.data.maxUses = uses;
+      st.step = 'code';
+      await send(chatId, 'Langkah 3/3: kirim kode saldo (contoh: zam-SALDO1) atau ketik "acak" untuk otomatis.');
+      return;
+    }
+    if (st.step === 'code') {
+      const code = normalizeCode(input);
+      if (!code) {
+        await send(chatId, '❌ Kode tidak valid. Contoh: zam-SALDO1 atau ketik "acak".');
+        return;
+      }
+      st.data.code = code;
+      await createSaldoFromWizard(chatId, st.data);
+      return;
+    }
+    return;
+  }
+
+  if (st.kind === 'role_add') {
+    if (st.step === 'name') {
+      if (!input) return;
+      const slug = input.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      if (!slug) {
+        await send(chatId, '❌ Nama role tidak valid.');
+        return;
+      }
+      st.data.name = input;
+      st.data.slug = slug;
+      st.step = 'limit';
+      await send(chatId, `Role: ${input} (${slug})\n\nKirim limit harian (angka), contoh: 10. Atau ketik "unlimited".`);
+      return;
+    }
+    if (st.step === 'limit') {
+      let isUnlimited = false;
+      let limit = 0;
+      if (input.toLowerCase() === 'unlimited') {
+        isUnlimited = true;
+      } else {
+        limit = parseInt(input, 10);
+        if (!Number.isFinite(limit) || limit < 1) {
+          await send(chatId, '❌ Masukkan angka minimal 1 atau "unlimited".');
+          return;
+        }
+      }
+      await sbAdminRpc('admin_add_role', {
+        p_slug: st.data.slug,
+        p_name: st.data.name,
+        p_daily_limit: limit,
+        p_is_unlimited: isUnlimited,
+      });
+      clearPending(chatId);
+      await send(chatId, `✅ Role "${st.data.name}" ditambahkan.\nLimit: ${isUnlimited ? 'Unlimited' : `${limit}x/hari`}`);
+      return;
+    }
+    return;
+  }
+
+  if (st.kind === 'user_add') {
+    if (st.step === 'username') {
+      const username = input.replace(/\s+/g, '');
+      if (username.length < 3) {
+        await send(chatId, '❌ Username minimal 3 karakter.');
+        return;
+      }
+      st.data.username = username;
+      st.step = 'password';
+      await send(chatId, `Username: ${username}\n\nKirim password akun (minimal 6 karakter).`);
+      return;
+    }
+    if (st.step === 'password') {
+      if (input.length < 6) {
+        await send(chatId, '❌ Password minimal 6 karakter.');
+        return;
+      }
+      st.data.password = input;
+      st.step = 'role';
+      await askRole(chatId, 'user_add', 'Pilih role akun baru:');
+      return;
+    }
+    return;
+  }
+
+  if (st.kind === 'user_role') {
+    if (st.step === 'username') {
+      const user = await findUser(input);
+      if (!user) {
+        await send(chatId, `❌ User "${input}" tidak ditemukan. Coba lagi atau /batal.`);
+        return;
+      }
+      st.data.user = user;
+      st.step = 'role';
+      await askRole(chatId, 'user_role', `User: @${user.username} (role sekarang: ${user.role})\n\nPilih role baru:`);
+      return;
+    }
+    return;
+  }
+
+  if (st.kind === 'user_toggle') {
+    const user = await findUser(input);
+    if (!user) {
+      await send(chatId, `❌ User "${input}" tidak ditemukan. Coba lagi atau /batal.`);
+      return;
+    }
+    const active = user.is_active !== false;
+    await sbAdminRpc('admin_toggle_user_active', { p_user_id: user.id, p_is_active: !active });
+    clearPending(chatId);
+    await send(chatId, `✅ User @${user.username} sekarang ${active ? 'NONAKTIF' : 'AKTIF'}.`);
+    return;
+  }
+
+  if (st.kind === 'user_del') {
+    const user = await findUser(input);
+    if (!user) {
+      await send(chatId, `❌ User "${input}" tidak ditemukan. Coba lagi atau /batal.`);
+      return;
+    }
+    await sbAdminRpc('admin_delete_user', { p_user_id: user.id });
+    clearPending(chatId);
+    await send(chatId, `✅ User @${user.username} dihapus.`);
+    return;
+  }
+
+  if (st.kind === 'code_del') {
+    const code = input.toLowerCase().startsWith('zam-') ? input : `zam-${input}`;
+    const result = await sbAdminRpc('admin_delete_code', { p_code: code });
+    clearPending(chatId);
+    await send(chatId, `✅ Kode ${code} dihapus.`);
+    return;
+  }
+
+  if (st.kind === 'cfg_key') {
+    const cfg = await getConfigRow();
+    cfg.api_key = input;
+    await saveConfigRow(cfg);
+    clearPending(chatId);
+    await send(chatId, '✅ API Key tersimpan dan langsung dipakai website.');
+    return;
+  }
+
+  if (st.kind === 'cfg_proxy') {
+    const cfg = await getConfigRow();
+    cfg.proxy_url = input === '-' ? '' : input;
+    await saveConfigRow(cfg);
+    clearPending(chatId);
+    await send(chatId, `✅ Proxy URL tersimpan${input === '-' ? ' (dikosongkan)' : ''}.`);
+    return;
+  }
+
+  if (st.kind === 'pwd') {
+    if (input.length < 4) {
+      await send(chatId, '❌ Password baru minimal 4 karakter.');
+      return;
+    }
+    await sbRpc('admin_change_password', {
+      p_old_password: SB_ADMIN_PASSWORD,
+      p_new_password: input,
+    });
+    SB_ADMIN_PASSWORD = input;
+    clearPending(chatId);
+    await send(chatId, '✅ Password admin panel diubah. Password lama tidak berlaku lagi.');
+    return;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Screen builders
+// ---------------------------------------------------------------------------
+
+async function renderCodes() {
+  const rows = await sbAdminRpc('admin_list_codes');
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return '📋 Belum ada kode redeem.';
+  const shown = list.slice(0, 30);
+  const lines = shown.map((c, i) => {
+    const used = `${c.used_count || 0}/${c.max_uses || 1}`;
+    const active = Number(c.used_count || 0) < Number(c.max_uses || 1);
+    const reward =
+      c.reward_type === 'saldo'
+        ? `Saldo Rp ${Number(c.saldo_amount || 0).toLocaleString('id-ID')}`
+        : roleLabel([], c.role_name || c.role);
+    const dur = c.reward_type === 'saldo' ? '' : ` • ${fmtDuration(c.duration_minutes, c.is_permanent)}`;
+    return `${i + 1}. ${c.code} — ${reward}${dur} • Pakai ${used} • ${active ? 'Aktif' : 'Habis'}`;
+  });
+  const more = list.length > shown.length ? `\n... dan ${list.length - shown.length} kode lain.` : '';
+  return `📋 DAFTAR KODE REDEEM (${list.length})\n\n${lines.join('\n')}${more}`;
+}
+
+async function renderDeleteCodeMenu() {
+  const rows = await sbAdminRpc('admin_list_codes');
+  const list = (Array.isArray(rows) ? rows : []).slice(0, 30);
+  if (!list.length) return { text: 'Belum ada kode untuk dihapus.', reply_markup: { inline_keyboard: [[{ text: '⬅️ Kembali', callback_data: 'm:r' }]] } };
+  const kb = list.slice(0, 25).map((c) => [
+    { text: `🗑 ${c.code} (${c.used_count || 0}/${c.max_uses || 1})`, callback_data: `c:del:${c.code}` },
+  ]);
+  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:r' }]);
+  return { text: '🗑 Pilih kode yang akan dihapus:', reply_markup: { inline_keyboard: kb } };
+}
+
+async function renderRoles() {
+  const roles = await getRoles();
+  if (!roles.length) return 'Belum ada role.';
+  const lines = roles.map((r) => `• ${r.name} (${r.slug}) — ${r.is_unlimited ? 'Unlimited' : `${r.daily_limit}x/hari`}`);
+  const builtin = ['gratis', 'premium', 'premium_trial', 'admin'];
+  const kb = roles.filter((r) => !builtin.includes(r.slug)).slice(0, 20).map((r) => [
+    { text: `🗑 Hapus role ${r.name}`, callback_data: `r:del:${r.slug}` },
+  ]);
+  kb.push([{ text: '➕ Tambah Role', callback_data: 'r:new' }]);
+  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:r' }]);
+  return { text: `👑 DAFTAR ROLE\n\n${lines.join('\n')}`, reply_markup: { inline_keyboard: kb } };
+}
+
+async function renderUsers(query = '') {
+  const users = await listUsers();
+  const q = String(query || '').trim().replace(/^@/, '').toLowerCase();
+  const filtered = q
+    ? users.filter(
+        (u) =>
+          String(u.username || '').toLowerCase().includes(q) ||
+          String(u.display_name || '').toLowerCase().includes(q) ||
+          String(u.id || '').toLowerCase() === q,
+      )
+    : users;
+  if (!filtered.length) return '👥 Tidak ada user yang cocok.';
+  const shown = filtered.slice(0, 30);
+  const lines = shown.map((u, i) => {
+    const active = u.is_active !== false;
+    return `${i + 1}. @${u.username} — ${roleLabel([], u.role || 'gratis')} • ${active ? 'Aktif' : 'Nonaktif'}`;
+  });
+  const more = filtered.length > shown.length ? `\n... dan ${filtered.length - shown.length} user lain.` : '';
+  return `👥 DAFTAR USER (${filtered.length} dari ${users.length})\n\n${lines.join('\n')}${more}`;
+}
+
+// ---------------------------------------------------------------------------
+// Command handler
+// ---------------------------------------------------------------------------
+
+async function requireAdmin(chatId) {
+  if (ADMINS.has(chatId)) return true;
+  await send(chatId, '🔒 Akses admin diperlukan.\nKetik: /login <password>');
+  return false;
+}
+
+async function handleCommand(chatId, text, firstName) {
+  const parts = text.split(/\s+/);
+  const cmd = parts[0].replace(/@\S+$/, '').toLowerCase();
+  const args = parts.slice(1);
+
+  if (cmd === '/start' || cmd === '/menu') {
+    const caption =
+      `Halo ${firstName || 'kak'}! 👋\n\n` +
+      'Ini bot resmi bypasszam.web.id.\n' +
+      'Buka website untuk bypass link, redeem kode, dan kelola akun.\n\n' +
+      'Admin: /login <password> lalu pilih panel.';
+    const kb = {
+      inline_keyboard: [
+        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+        [{ text: '🤖 Tanya AI', callback_data: 'ai:chat' }, { text: '🛡 Menu Admin Bot', callback_data: 'm:home' }],
+      ],
+    };
+    try {
+      await tg('sendVideo', {
+        chat_id: chatId,
+        video: BANNER_URL,
+        caption,
+        supports_streaming: true,
+        reply_markup: kb,
+      });
+    } catch (e) {
+      await send(chatId, caption, { reply_markup: kb });
+    }
+    return;
+  }
+
+  if (cmd === '/help' || cmd === '/bantuan') {
+    if (!ADMINS.has(chatId)) {
+      await send(
+        chatId,
+        '📖 BANTUAN\n\n' +
+          '/start — buka menu + banner\n' +
+          '/help — bantuan\n' +
+          '/ai <pertanyaan> — tanya AI tentang website\n' +
+          '/login <password> — masuk sebagai admin\n\n' +
+          'Redeem kode dan akun dilakukan di bypasszam.web.id.',
+      );
+      return;
+    }
+    await send(
+      chatId,
+      '📖 DAFTAR PERINTAH ADMIN\n\n' +
+        '🔑 REDEEM\n' +
+        '/setadminredem — panel redeem\n' +
+        'kode <role> <durasi> <orang> [kode] — buat kode role\n' +
+        'kodesaldo <saldo> <orang> [kode] — buat kode saldo\n' +
+        'Contoh: kode premium 7 5 zam-PREM7\n' +
+        'Contoh: kodesaldo 10000 5 zam-SALDO\n' +
+        '/daftarkode — lihat semua kode\n' +
+        '/hapuskode <kode> — hapus kode\n' +
+        '/daftarrole — lihat role\n' +
+        '/tambahrole <nama> <limit|unlimited>\n' +
+        '/hapusrole <slug>\n' +
+        '/ubahpassword <password baru>\n\n' +
+        '👥 USER\n' +
+        '/setadminuser — panel user\n' +
+        '/users [cari] — lihat/cari user\n' +
+        '/buatakun <username> <password> [role]\n' +
+        '/setrole <username> <role>\n' +
+        '/toggleuser <username> — aktif/nonaktif\n' +
+        '/hapususer <username>\n\n' +
+        '⚙️ KONFIGURASI\n' +
+        '/setadminzam — lihat konfigurasi API\n' +
+        '/setapikey <key>\n' +
+        '/setproxy <url|-> \n\n' +
+        '🤖 AI\n' +
+        '/ai <pertanyaan> — tanya AI tentang website\n' +
+        '/agent <tugas> — Hermes Agent + 9Router (baca file + terminal)\n\n' +
+        '/batal — batalkan proses\n' +
+        '/logout — keluar admin',
+    );
+    return;
+  }
+
+  if (cmd === '/login' || cmd === '/admin') {
+    const pw = args.join(' ').trim();
+    if (ALLOWED_CHATS.length && !ALLOWED_CHATS.includes(String(chatId))) {
+      await send(chatId, '🚫 Chat ini tidak diizinkan menjadi admin bot.');
+      return;
+    }
+    if (!ADMIN_PASSWORD) {
+      await send(chatId, '⚠️ ADMIN_PASSWORD belum diatur di environment bot. Simpan sebagai secret lalu restart bot.');
+      return;
+    }
+    if (!pw) {
+      await send(chatId, 'Ketik: /login <password>');
+      return;
+    }
+    if (pw === ADMIN_PASSWORD) {
+      ADMINS.add(chatId);
+      const menu = mainMenu();
+      await send(chatId, '✅ Login admin berhasil.\n\n' + menu.text, { reply_markup: menu.reply_markup });
+      await send(chatId, 'Ketik /help untuk daftar semua perintah.');
+    } else {
+      await send(chatId, '❌ Password salah.');
+    }
+    return;
+  }
+
+  if (cmd === '/logout') {
+    ADMINS.delete(chatId);
+    clearPending(chatId);
+    await send(chatId, '👋 Sudah keluar dari mode admin.');
+    return;
+  }
+
+  if (cmd === '/batal') {
+    clearPending(chatId);
+    await send(chatId, 'Dibatalkan.');
+    return;
+  }
+
+  if (cmd === '/setadminredem') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = redeemMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+
+  if (cmd === '/setadminuser') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = userMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+
+  if (cmd === '/setadminzam') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = await configMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+
+  if (cmd === '/ai' || cmd === '/menuai') {
+    const question = args.join(' ').trim();
+    if (!question) {
+      const m = aiMenu();
+      setPending(chatId, 'ai', 'chat', { history: [] });
+      await send(chatId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    setPending(chatId, 'ai', 'chat', { history: [] });
+    await handleAiChat(chatId, PENDING.get(chatId), question);
+    return;
+  }
+
+  if (!(await requireAdmin(chatId))) return;
+
+  if (cmd === '/agent') {
+    const task = args.join(' ').trim();
+    if (!task) {
+      setPending(chatId, 'agent_task', 'task', {});
+      await send(chatId, '🖥 AGENT TERMINAL\n\nKirim tugas untuk agent, contoh:\nlihat isi folder dan jelaskan file website\ncari file yang menyebut redeem lalu ringkas');
+      return;
+    }
+    await runAgent(chatId, task);
+    return;
+  }
+
+  if (cmd === '/buatkode' || cmd === '/kode') {
+    if (!args.length) {
+      setPending(chatId, 'quick_code', 'line', {});
+      await send(chatId, QUICK_CODE_HELP);
+      return;
+    }
+    await runQuickLine(chatId, 'kode ' + args.join(' '));
+    return;
+  }
+  if (cmd === '/buatsaldo' || cmd === '/kodesaldo') {
+    if (!args.length) {
+      setPending(chatId, 'quick_saldo', 'line', {});
+      await send(chatId, QUICK_SALDO_HELP);
+      return;
+    }
+    await runQuickLine(chatId, 'kodesaldo ' + args.join(' '));
+    return;
+  }
+  if (cmd === '/daftarkode') {
+    await send(chatId, await renderCodes());
+    return;
+  }
+  if (cmd === '/hapuskode') {
+    if (!args[0]) {
+      setPending(chatId, 'code_del', 'code', {});
+      await send(chatId, '🗑 Kirim kode yang akan dihapus (contoh: zam-ABC123).');
+      return;
+    }
+    const code = args[0].toLowerCase().startsWith('zam-') ? args[0] : `zam-${args[0]}`;
+    await sbAdminRpc('admin_delete_code', { p_code: code });
+    await send(chatId, `✅ Kode ${code} dihapus.`);
+    return;
+  }
+  if (cmd === '/daftarrole') {
+    const r = await renderRoles();
+    await send(chatId, r.text, { reply_markup: r.reply_markup });
+    return;
+  }
+  if (cmd === '/tambahrole') {
+    if (args.length >= 2) {
+      const name = args.slice(0, -1).join(' ');
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const limArg = args[args.length - 1].toLowerCase();
+      const isUnlimited = limArg === 'unlimited';
+      const limit = isUnlimited ? 0 : parseInt(limArg, 10);
+      if (!isUnlimited && (!Number.isFinite(limit) || limit < 1)) {
+        await send(chatId, 'Format: /tambahrole <nama> <limit|unlimited>');
+        return;
+      }
+      await sbAdminRpc('admin_add_role', { p_slug: slug, p_name: name, p_daily_limit: limit, p_is_unlimited: isUnlimited });
+      await send(chatId, `✅ Role "${name}" ditambahkan (${isUnlimited ? 'Unlimited' : `${limit}x/hari`}).`);
+      return;
+    }
+    setPending(chatId, 'role_add', 'name', {});
+    await send(chatId, '👑 TAMBAH ROLE\n\nKirim nama role, contoh: Sultan');
+    return;
+  }
+  if (cmd === '/hapusrole') {
+    if (!args[0]) {
+      await send(chatId, 'Format: /hapusrole <slug>');
+      return;
+    }
+    await sbAdminRpc('admin_delete_role', { p_slug: args[0].toLowerCase() });
+    await send(chatId, `✅ Role ${args[0]} dihapus.`);
+    return;
+  }
+  if (cmd === '/ubahpassword') {
+    if (!args[0]) {
+      setPending(chatId, 'pwd', 'pwd', {});
+      await send(chatId, '🔒 Kirim password admin panel yang baru (minimal 4 karakter).\n\n⚠️ Ini mengubah password di website, bukan password login bot.');
+      return;
+    }
+    await sbRpc('admin_change_password', { p_old_password: SB_ADMIN_PASSWORD, p_new_password: args[0] });
+    SB_ADMIN_PASSWORD = args[0];
+    await send(chatId, '✅ Password admin panel diubah.');
+    return;
+  }
+  if (cmd === '/users' || cmd === '/listuser') {
+    await send(chatId, await renderUsers(args.join(' ')));
+    return;
+  }
+  if (cmd === '/buatakun') {
+    if (args.length >= 2) {
+      const [username, password, role = 'gratis'] = args;
+      await sbRpc('user_register', {
+        p_username: username,
+        p_display_name: username,
+        p_email: '',
+        p_password: password,
+        p_role: role,
+      }).then(async (res) => {
+        if (res && res.ok === false) throw new Error(res.error || 'Registrasi gagal');
+        await send(chatId, `✅ Akun @${res?.user?.username || username} dibuat dengan role ${role}.`);
+      });
+      return;
+    }
+    setPending(chatId, 'user_add', 'username', {});
+    await send(chatId, '➕ BUAT AKUN\n\nLangkah 1/3: kirim username (minimal 3 karakter).');
+    return;
+  }
+  if (cmd === '/setrole') {
+    if (args.length >= 2) {
+      const user = await findUser(args[0]);
+      if (!user) {
+        await send(chatId, `❌ User "${args[0]}" tidak ditemukan.`);
+        return;
+      }
+      await sbAdminRpc('admin_update_user_role', { p_user_id: user.id, p_role: args[1] });
+      await send(chatId, `✅ Role @${user.username} diubah ke ${args[1]}.`);
+      return;
+    }
+    setPending(chatId, 'user_role', 'username', {});
+    await send(chatId, '👑 UBAH ROLE USER\n\nKirim username user:');
+    return;
+  }
+  if (cmd === '/toggleuser') {
+    if (args[0]) {
+      const user = await findUser(args[0]);
+      if (!user) {
+        await send(chatId, `❌ User "${args[0]}" tidak ditemukan.`);
+        return;
+      }
+      const active = user.is_active !== false;
+      await sbAdminRpc('admin_toggle_user_active', { p_user_id: user.id, p_is_active: !active });
+      await send(chatId, `✅ User @${user.username} sekarang ${active ? 'NONAKTIF' : 'AKTIF'}.`);
+      return;
+    }
+    setPending(chatId, 'user_toggle', 'username', {});
+    await send(chatId, '⏯ Kirim username yang akan diaktifkan/dinonaktifkan:');
+    return;
+  }
+  if (cmd === '/hapususer') {
+    if (args[0]) {
+      const user = await findUser(args[0]);
+      if (!user) {
+        await send(chatId, `❌ User "${args[0]}" tidak ditemukan.`);
+        return;
+      }
+      await sbAdminRpc('admin_delete_user', { p_user_id: user.id });
+      await send(chatId, `✅ User @${user.username} dihapus.`);
+      return;
+    }
+    setPending(chatId, 'user_del', 'username', {});
+    await send(chatId, '🗑 Kirim username yang akan dihapus:');
+    return;
+  }
+  if (cmd === '/setapikey') {
+    if (args[0]) {
+      const cfg = await getConfigRow();
+      cfg.api_key = args[0];
+      await saveConfigRow(cfg);
+      await send(chatId, '✅ API Key tersimpan.');
+      return;
+    }
+    setPending(chatId, 'cfg_key', 'key', {});
+    await send(chatId, '🔐 Kirim API Key baru:');
+    return;
+  }
+  if (cmd === '/setproxy') {
+    if (args.length) {
+      const cfg = await getConfigRow();
+      cfg.proxy_url = args[0] === '-' ? '' : args[0];
+      await saveConfigRow(cfg);
+      await send(chatId, '✅ Proxy URL tersimpan.');
+      return;
+    }
+    setPending(chatId, 'cfg_proxy', 'proxy', {});
+    await send(chatId, '🌉 Kirim Proxy URL baru (ketik - untuk mengosongkan):');
+    return;
+  }
+
+  await send(chatId, '❓ Perintah tidak dikenal. Ketik /help.');
+}
+
+// ---------------------------------------------------------------------------
+// Callback handler
+// ---------------------------------------------------------------------------
+
+async function handleCallback(cb) {
+  const chatId = cb.message?.chat?.id;
+  const messageId = cb.message?.message_id;
+  const data = String(cb.data || '');
+  if (!chatId) return;
+
+  if (data.startsWith('wz_role:') || data.startsWith('wz_dur:')) {
+    if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
+    const st = PENDING.get(chatId);
+    if (!st) {
+      await answerCb(cb.id, 'Sesi sudah berakhir');
+      return;
+    }
+
+    if (data.startsWith('wz_role:')) {
+      const slug = data.slice('wz_role:'.length);
+      await answerCb(cb.id);
+      if (st.kind === 'code') {
+        st.data.role = slug;
+        st.step = 'dur';
+        const roles = await getRoles();
+        await send(chatId, `Kode: ${st.data.code}\nRole: ${roleLabel(roles, slug)}\n\nLangkah 3/4: pilih durasi role.`, {
+          reply_markup: durationKeyboard(),
+        });
+        return;
+      }
+      if (st.kind === 'user_add') {
+        try {
+          const res = await sbRpc('user_register', {
+            p_username: st.data.username,
+            p_display_name: st.data.username,
+            p_email: '',
+            p_password: st.data.password,
+            p_role: slug,
+          });
+          if (!res || res.ok === false) throw new Error(res?.error || 'Registrasi gagal');
+          clearPending(chatId);
+          await send(chatId, `✅ Akun dibuat!\n\nUsername: ${res?.user?.username || st.data.username}\nRole: ${slug}\n\nLogin di bypasszam.web.id.`);
+        } catch (e) {
+          clearPending(chatId);
+          await send(chatId, `❌ Gagal membuat akun: ${e.message}`);
+        }
+        return;
+      }
+      if (st.kind === 'user_role') {
+        try {
+          await sbAdminRpc('admin_update_user_role', { p_user_id: st.data.user.id, p_role: slug });
+          clearPending(chatId);
+          await send(chatId, `✅ Role @${st.data.user.username} diubah ke ${slug}.`);
+        } catch (e) {
+          clearPending(chatId);
+          await send(chatId, `❌ Gagal mengubah role: ${e.message}`);
+        }
+        return;
+      }
+      return;
+    }
+
+    if (data.startsWith('wz_dur:')) {
+      const val = data.slice('wz_dur:'.length);
+      await answerCb(cb.id);
+      if (st.kind !== 'code') return;
+      if (val === 'custom') {
+        st.step = 'dur_custom';
+        await send(chatId, 'Berapa hari durasi role? (contoh: 3)');
+        return;
+      }
+      if (val === 'perm') {
+        st.data.isPermanent = true;
+        st.data.durationMinutes = 0;
+      } else {
+        st.data.isPermanent = false;
+        st.data.durationMinutes = Number(val) || 60;
+      }
+      st.step = 'uses';
+      await send(chatId, `Durasi: ${fmtDuration(st.data.durationMinutes, st.data.isPermanent)}\n\nLangkah 4/4: berapa maksimal pemakaian kode? (contoh: 1, 5, 100)`);
+      return;
+    }
+    return;
+  }
+
+  if (data === 'w:cancel') {
+    clearPending(chatId);
+    await answerCb(cb.id, 'Dibatalkan');
+    await send(chatId, 'Dibatalkan.');
+    return;
+  }
+
+  if (data === 'ai:chat') {
+    await answerCb(cb.id);
+    setPending(chatId, 'ai', 'chat', { history: [] });
+    await send(chatId, '🤖 Mode AI aktif. Kirim pertanyaan tentang bypasszam.web.id. Ketik /batal untuk keluar.');
+    return;
+  }
+  if (data === 'ai:agent') {
+    if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
+    await answerCb(cb.id);
+    setPending(chatId, 'agent_task', 'task', {});
+    await send(chatId, '🖥 AGENT TERMINAL\n\nKirim tugas untuk agent, contoh:\nlihat isi folder dan jelaskan file website\ncari file yang menyebut redeem lalu ringkas');
+    return;
+  }
+
+  if (data.startsWith('m:')) {
+    if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
+    await answerCb(cb.id);
+    if (data === 'm:home') {
+      const m = mainMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:r') {
+      const m = redeemMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:u') {
+      const m = userMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:z') {
+      const m = await configMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:ai') {
+      const m = aiMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    return;
+  }
+
+  if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
+  await answerCb(cb.id);
+
+  try {
+    if (data === 'c:new') {
+      setPending(chatId, 'quick_code', 'line', {});
+      await send(chatId, QUICK_CODE_HELP);
+      return;
+    }
+    if (data === 'c:saldo') {
+      setPending(chatId, 'quick_saldo', 'line', {});
+      await send(chatId, QUICK_SALDO_HELP);
+      return;
+    }
+    if (data === 'c:list') {
+      await send(chatId, await renderCodes());
+      return;
+    }
+    if (data === 'c:delmenu') {
+      const menu = await renderDeleteCodeMenu();
+      await edit(chatId, messageId, menu.text, { reply_markup: menu.reply_markup });
+      return;
+    }
+    if (data.startsWith('c:del:')) {
+      const code = data.slice('c:del:'.length);
+      await sbAdminRpc('admin_delete_code', { p_code: code });
+      await edit(chatId, messageId, `✅ Kode ${code} dihapus.`);
+      return;
+    }
+    if (data === 'r:menu') {
+      const r = await renderRoles();
+      await edit(chatId, messageId, r.text, { reply_markup: r.reply_markup });
+      return;
+    }
+    if (data === 'r:new') {
+      setPending(chatId, 'role_add', 'name', {});
+      await send(chatId, '👑 TAMBAH ROLE\n\nKirim nama role, contoh: Sultan');
+      return;
+    }
+    if (data.startsWith('r:del:')) {
+      const slug = data.slice('r:del:'.length);
+      await sbAdminRpc('admin_delete_role', { p_slug: slug });
+      const r = await renderRoles();
+      await edit(chatId, messageId, `✅ Role ${slug} dihapus.\n\n${r.text}`, { reply_markup: r.reply_markup });
+      return;
+    }
+    if (data === 'p:change') {
+      setPending(chatId, 'pwd', 'pwd', {});
+      await send(chatId, '🔒 Kirim password admin panel yang baru (minimal 4 karakter).\n\n⚠️ Ini mengubah password di website, bukan password login bot.');
+      return;
+    }
+    if (data === 'u:list') {
+      await send(chatId, await renderUsers());
+      return;
+    }
+    if (data === 'u:find') {
+      setPending(chatId, 'user_find', 'query', {});
+      await send(chatId, '🔍 Kirim username atau kata kunci yang dicari:');
+      return;
+    }
+    if (data === 'u:new') {
+      setPending(chatId, 'user_add', 'username', {});
+      await send(chatId, '➕ BUAT AKUN\n\nLangkah 1/3: kirim username (minimal 3 karakter).');
+      return;
+    }
+    if (data === 'u:role') {
+      setPending(chatId, 'user_role', 'username', {});
+      await send(chatId, '👑 UBAH ROLE USER\n\nKirim username user:');
+      return;
+    }
+    if (data === 'u:toggle') {
+      setPending(chatId, 'user_toggle', 'username', {});
+      await send(chatId, '⏯ Kirim username yang akan diaktifkan/dinonaktifkan:');
+      return;
+    }
+    if (data === 'u:del') {
+      setPending(chatId, 'user_del', 'username', {});
+      await send(chatId, '🗑 Kirim username yang akan dihapus:');
+      return;
+    }
+    if (data === 'z:key') {
+      setPending(chatId, 'cfg_key', 'key', {});
+      await send(chatId, '🔐 Kirim API Key baru:');
+      return;
+    }
+    if (data === 'z:proxy') {
+      setPending(chatId, 'cfg_proxy', 'proxy', {});
+      await send(chatId, '🌉 Kirim Proxy URL baru (ketik - untuk mengosongkan):');
+      return;
+    }
+  } catch (e) {
+    await send(chatId, `⚠️ Gagal: ${e.message}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Update dispatcher
+// ---------------------------------------------------------------------------
+
+async function handleUpdate(update) {
+  if (update.message) {
+    const msg = update.message;
+    const chatId = msg.chat.id;
+    const text = (msg.text || '').trim();
+    if (!text) return;
+    try {
+      if (text.startsWith('/')) {
+        const head = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
+        if ((head === '/login' || head === '/admin') && msg.message_id) {
+          await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
+        }
+        PENDING.delete(chatId);
+        await handleCommand(chatId, text, msg.from?.first_name || '');
+        return;
+      }
+      const st = PENDING.get(chatId);
+      if (st) {
+        if (st.kind === 'ai') {
+          await handleAiChat(chatId, st, text);
+          return;
+        }
+        if (st.kind === 'user_find') {
+          clearPending(chatId);
+          await send(chatId, await renderUsers(text));
+          return;
+        }
+        if (!ADMINS.has(chatId)) {
+          clearPending(chatId);
+          await send(chatId, '🔒 Akses admin diperlukan. Ketik: /login <password>');
+          return;
+        }
+        await advanceWizard(chatId, st, text);
+        return;
+      }
+      if (/^(kode|kodesaldo|buatkode|buatsaldo)\s+/i.test(text)) {
+        if (!(await requireAdmin(chatId))) return;
+        await runQuickLine(chatId, text);
+        return;
+      }
+      await send(chatId, 'Ketik /start untuk membuka menu, atau /help untuk bantuan.');
+    } catch (e) {
+      await send(chatId, `⚠️ Gagal: ${e.message}`);
+    }
+    return;
+  }
+
+  if (update.callback_query) {
+    try {
+      await handleCallback(update.callback_query);
+    } catch (e) {
+      const chatId = update.callback_query.message?.chat?.id;
+      if (chatId) await send(chatId, `⚠️ Gagal: ${e.message}`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Startup
+// ---------------------------------------------------------------------------
+
+async function checkMode() {
+  console.log('== Mode cek ==');
+  console.log('TELEGRAM_BOT_TOKEN :', TOKEN ? 'terisi' : 'KOSONG');
+  console.log('ADMIN_PASSWORD     :', ADMIN_PASSWORD ? 'terisi' : 'KOSONG');
+  console.log('SUPABASE_ADMIN_PASSWORD :', SB_ADMIN_PASSWORD ? 'terisi' : 'KOSONG');
+  const roles = await getRoles();
+  console.log('Supabase RPC public_get_roles : OK,', roles.length, 'role');
+  if (TOKEN) {
+    const me = await tg('getMe');
+    console.log('Telegram getMe : OK @' + me.username);
+  }
+  if (SB_ADMIN_PASSWORD) {
+    const ok = await sbRpc('verify_redem_admin', { p_password: SB_ADMIN_PASSWORD });
+    console.log('verify_redem_admin :', ok === true ? 'DITERIMA' : 'DITOLAK (password Supabase salah)');
+  }
+}
+
+// Web server kecil untuk hosting yang butuh port (Render, Koyeb, dll.).
+// Aktif hanya bila PORT diatur. Bot tetap memakai long polling Telegram.
+function startWebServer() {
+  const port = Number(process.env.PORT || 0);
+  if (!port) return;
+  const server = http.createServer((req, res) => {
+    if (req.url === '/' || req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('not found');
+  });
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Web server jalan di port ${port}.`);
+  });
+}
+
+async function main() {
+  if (process.argv.includes('--check')) {
+    await checkMode();
+    return;
+  }
+  if (!TOKEN) {
+    console.error('TELEGRAM_BOT_TOKEN belum diatur. Simpan token bot sebagai secret/environment variable.');
+    process.exit(1);
+  }
+  if (!ADMIN_PASSWORD) {
+    console.error('PERINGATAN: ADMIN_PASSWORD belum diatur. Login admin di bot akan ditolak.');
+  }
+  if (!SB_ADMIN_PASSWORD) {
+    console.error('PERINGATAN: SUPABASE_ADMIN_PASSWORD belum diatur. Fitur admin tidak bisa memanggil server.');
+  }
+  startWebServer();
+  const me = await tg('getMe');
+  console.log(`Bot jalan sebagai @${me.username}. Polling dimulai...`);
+
+  let offset = 0;
+  while (true) {
+    try {
+      const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query'] });
+      for (const u of updates) {
+        offset = u.update_id + 1;
+        handleUpdate(u).catch((e) => console.error('update error:', e.message));
+      }
+    } catch (e) {
+      console.error('poll error:', e.message);
+      await sleep(2000);
+    }
+  }
+}
+
+main().catch((e) => {
+  console.error('Fatal:', e.message);
+  process.exit(1);
+});

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: bypasszam-bot
+    runtime: node
+    plan: free
+    rootDir: bot
+    buildCommand: npm install
+    startCommand: node bot.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SUPABASE_ADMIN_PASSWORD
+        sync: false
+      - key: SUPABASE_URL
+        value: https://vwbbhxuyleesjtpezxet.supabase.co
+      - key: SUPABASE_ANON_KEY
+        value: sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4
+      - key: ADMIN_CHAT_IDS
+        sync: false

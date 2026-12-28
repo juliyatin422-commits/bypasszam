@@ -1,0 +1,14 @@
+{
+  "name": "bypasszam-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bot Telegram admin bypasszam.web.id",
+  "scripts": {
+    "start": "node bot.js",
+    "check": "node bot.js --check"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
