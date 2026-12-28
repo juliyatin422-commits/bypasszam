@@ -2112,13 +2112,41 @@ async function waDropSocket() {
   try { await s.destroy?.(); } catch (e) {}
 }
 
+const waSentIds = new Set();
+
+function waOwnNumber() {
+  const own = waSock?.user?.id ? String(waSock.user.id) : waNumber;
+  return own.split(':')[0].split('@')[0];
+}
+
+function waIsSelfChat(jid) {
+  const own = waOwnNumber();
+  if (!own) return false;
+  const num = String(jid || '').split('@')[0].split(':')[0];
+  return num === own;
+}
+
+function waRememberSent(id) {
+  if (!id) return;
+  waSentIds.add(String(id));
+  if (waSentIds.size > 200) {
+    const first = waSentIds.values().next().value;
+    waSentIds.delete(first);
+  }
+}
+
 async function onWaMessages(ev) {
   try {
     if (!ev || ev.type !== 'notify' || !Array.isArray(ev.messages)) return;
     for (const m of ev.messages) {
-      if (!m || !m.message || m.key?.fromMe) continue;
+      if (!m || !m.message) continue;
       const jid = String(m.key?.remoteJid || '');
       if (!jid || jid === 'status@broadcast') continue;
+      const fromMe = !!m.key?.fromMe;
+      const msgId = String(m.key?.id || '');
+      // Pesan dari nomor sendiri: hanya diproses di chat "Pesan ke diri sendiri",
+      // dan abaikan balasan yang dikirim bot sendiri supaya tidak berulang.
+      if (fromMe && (!waIsSelfChat(jid) || waSentIds.has(msgId))) continue;
       const text =
         m.message.conversation ||
         m.message.extendedTextMessage?.text ||
@@ -2130,10 +2158,15 @@ async function onWaMessages(ev) {
       // Balas perintah tools (.menu, .maker, .all, .cari, dll.) langsung di WhatsApp.
       try {
         const reply = await waToolsReply(text);
-        if (reply && waSock) await waSock.sendMessage(jid, { text: reply });
+        if (reply && waSock) {
+          const sent = await waSock.sendMessage(jid, { text: reply });
+          waRememberSent(sent?.key?.id);
+          console.log('WA tools reply terkirim:', text.slice(0, 40));
+        }
       } catch (e) {
         console.log('WA tools reply:', e.message);
       }
+      if (fromMe) continue;
       const name = m.pushName ? `${m.pushName} ` : '';
       if (!waChatId) continue;
       await send(
