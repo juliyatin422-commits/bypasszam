@@ -2337,19 +2337,23 @@ async function onWaMessages(ev) {
       if (!jid || jid === 'status@broadcast') continue;
       const fromMe = !!m.key?.fromMe;
       const msgId = String(m.key?.id || '');
-      // Pesan dari nomor sendiri: hanya diproses di chat "Pesan ke diri sendiri",
-      // dan abaikan balasan yang dikirim bot sendiri supaya tidak berulang.
-      if (fromMe && (!waIsSelfChat(jid) || waSentIds.has(msgId))) continue;
+      // Abaikan balasan yang dikirim bot sendiri supaya tidak berulang.
+      if (fromMe && waSentIds.has(msgId)) continue;
       if (waSeenIds.has(msgId)) continue;
       waKeep(waSeenIds, msgId);
       const sock = waSock;
       if (!sock) continue;
 
+      const self = waIsSelfChat(jid);
+      const text = waMessageText(m);
+      const lower = String(text || '').trim().toLowerCase();
+      const isCmd = lower === '.menu' || lower === '.help' || lower === '.rvo' || lower.startsWith('.rvo ');
       const unwrapped = waUnwrapViewOnce(m.message);
       if (unwrapped.viewOnce && unwrapped.media) {
         waCacheViewOnce(jid, m.key, unwrapped.inner);
-        const directChat = jid.endsWith('@s.whatsapp.net') || waIsSelfChat(jid);
-        if (directChat) {
+        const directChat = jid.endsWith('@s.whatsapp.net') || self;
+        // Pesan dari nomor sendiri hanya dibalas otomatis di chat "Pesan ke diri sendiri".
+        if (directChat && (!fromMe || self)) {
           // Balas semua pesan sekali lihat yang masuk ke chat bot / chat diri sendiri.
           waSendBackViewOnce(sock, jid, { key: m.key, inner: unwrapped.inner }, m.key, m)
             .then(() => console.log('WA rvo otomatis terkirim:', msgId))
@@ -2358,21 +2362,12 @@ async function onWaMessages(ev) {
         continue;
       }
 
-      const text = waMessageText(m);
-      if (!text) continue;
-      const lower = String(text).trim().toLowerCase();
-      if (lower === '.menu' || lower === '.help' || lower === '.rvo' || lower.startsWith('.rvo ')) {
+      // Perintah .rvo/.menu dari nomor sendiri boleh di chat mana saja (bot numpang nomor sendiri).
+      if (isCmd) {
         await waHandleRvo(sock, jid, m, text);
         continue;
       }
       if (fromMe) continue;
-      const from = jid.split('@')[0].split(':')[0];
-      const name = m.pushName ? `${m.pushName} ` : '';
-      if (!waChatId) continue;
-      await send(
-        waChatId,
-        `📩 WA dari ${name}(+${from}):\n\n${String(text).slice(0, 3500)}\n\nBalas: /wa ${from} <pesan>`,
-      ).catch(() => {});
     }
   } catch (e) {}
 }
