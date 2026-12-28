@@ -3,5 +3,6 @@ bot/bot.pid
 bot/node_modules/
 bot/.wa-auth/
 bot/.wa-state.json
+bot/.host-config.json
 bot/uploads/
 bot/.agent-logs/

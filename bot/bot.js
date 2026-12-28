@@ -813,6 +813,7 @@ function mainMenu() {
       inline_keyboard: [
         [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
         [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
+        [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
         [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
       ],
@@ -887,6 +888,33 @@ async function configMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '🔐 Ubah API Key', callback_data: 'z:key' }, { text: '🌉 Ubah Proxy URL', callback_data: 'z:proxy' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+function hostMenu() {
+  const cfg = hostCfgLoad();
+  return {
+    text:
+      '🖥 PANEL PTERODACTYL & VPS\n\n' +
+      `API key panel : ${cfg.sillyKey ? 'sudah diatur' : 'belum diatur'}\n` +
+      `Token VPS     : ${cfg.liteToken ? 'sudah diatur' : 'belum diatur'}\n\n` +
+      'Buat panel gratis (Silly Development, 256 MB RAM, 1 GB disk):\n' +
+      '/panel <nama> [nodejs|python|bun|lua]\n\n' +
+      'Buat VPS (LiteVPS, saldo prabayar):\n' +
+      '/vps <nama> [paket]\n\n' +
+      'Atur kunci (khusus admin):\n' +
+      '/setpanel <API key Silly Development>\n' +
+      '/setvps <access token LiteVPS>\n\n' +
+      'Cara ambil kunci:\n' +
+      '1. Daftar di https://sillydev.co.uk lalu buka panel → Account → API keys → buat key (diawali sdevc_).\n' +
+      '2. Daftar di https://litevps.dev lalu buat access token (diawali vtk_) di menu tokens.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🌐 Panel Silly Development', url: 'https://sillydev.co.uk/panel' }],
+        [{ text: '🌐 LiteVPS', url: 'https://litevps.dev' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -1457,6 +1485,11 @@ async function handleCommand(chatId, text, firstName) {
         '/wa <nomor> <pesan> — kirim pesan WhatsApp\n' +
         '/wastatus — cek status WhatsApp\n' +
         '/waoff — putuskan WhatsApp\n\n' +
+        '🖥 PANEL & VPS\n' +
+        '/panel <nama> [nodejs|python|bun|lua] — buat panel Pterodactyl gratis\n' +
+        '/vps <nama> [paket] — buat VPS\n' +
+        '/setpanel <api key> — simpan API key Silly Development\n' +
+        '/setvps <token> — simpan access token LiteVPS\n\n' +
         '/batal — batalkan proses\n' +
         '/logout — keluar admin',
     );
@@ -1554,6 +1587,68 @@ async function handleCommand(chatId, text, firstName) {
       return;
     }
     await send(chatId, 'Pakai: /modeagent on atau /modeagent off');
+    return;
+  }
+
+  if (cmd === '/setpanel') {
+    if (!(await requireAdmin(chatId))) return;
+    const key = args.join('').trim();
+    if (!key) {
+      await send(chatId, 'Format: /setpanel <API key Silly Development>\nAmbil di https://sillydev.co.uk/panel → Account → API keys (diawali sdevc_).');
+      return;
+    }
+    const cfg = hostCfgLoad();
+    cfg.sillyKey = key;
+    hostCfgSave();
+    await send(chatId, '✅ API key panel tersimpan. Buat server: /panel <nama> [nodejs|python|bun|lua]');
+    return;
+  }
+
+  if (cmd === '/setvps') {
+    if (!(await requireAdmin(chatId))) return;
+    const token = args.join('').trim();
+    if (!token) {
+      await send(chatId, 'Format: /setvps <access token LiteVPS>\nBuat di https://litevps.dev → Access tokens (diawali vtk_).');
+      return;
+    }
+    const cfg = hostCfgLoad();
+    cfg.liteToken = token;
+    hostCfgSave();
+    await send(chatId, '✅ Token VPS tersimpan. Buat VPS: /vps <nama> [paket]');
+    return;
+  }
+
+  if (cmd === '/panel' || cmd === '/buatpanel' || cmd === '/pterodactyl') {
+    if (!(await requireAdmin(chatId))) return;
+    const name = (args[0] || `panel-${Date.now().toString(36)}`).slice(0, 40);
+    const runtime = (args[1] || 'nodejs').toLowerCase();
+    if (!['nodejs', 'python', 'bun', 'lua'].includes(runtime)) {
+      await send(chatId, 'Runtime harus: nodejs, python, bun, atau lua.\nContoh: /panel botku nodejs');
+      return;
+    }
+    await send(chatId, `⏳ Membuat panel "${name}" (${runtime})...`);
+    try {
+      await send(chatId, await hostCreatePanel(name, runtime));
+    } catch (e) {
+      await send(chatId, `❌ Gagal buat panel: ${e.message}`);
+    }
+    return;
+  }
+
+  if (cmd === '/vps' || cmd === '/buatvps') {
+    if (!(await requireAdmin(chatId))) return;
+    const name = (args[0] || `vps-${Date.now().toString(36)}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+    const plan = args.slice(1).join(' ').trim();
+    await send(chatId, `⏳ Membuat VPS "${name}"${plan ? ` (${plan})` : ''}...`);
+    try {
+      await send(chatId, await hostCreateVps(name, plan));
+    } catch (e) {
+      await send(chatId, `❌ Gagal buat VPS: ${e.message}`);
+    }
     return;
   }
 
@@ -1929,6 +2024,11 @@ async function handleCallback(cb) {
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
+    if (data === 'm:host') {
+      const m = hostMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
     if (data === 'm:ai') {
       const m = aiMenu();
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
@@ -2030,6 +2130,154 @@ async function handleCallback(cb) {
   } catch (e) {
     await send(chatId, `⚠️ Gagal: ${e.message}`);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Panel Pterodactyl (Silly Development) & VPS (LiteVPS)
+// ---------------------------------------------------------------------------
+
+const SILLY_BASE = 'https://sillydev.co.uk/panel/api/v1/client';
+const LITE_BASE = 'https://api.litevps.dev/api';
+const HOST_CONFIG_FILE = path.join(BOT_DIR, '.host-config.json');
+let hostCfgCache = null;
+
+function hostCfgLoad() {
+  if (hostCfgCache) return hostCfgCache;
+  try {
+    hostCfgCache = JSON.parse(fs.readFileSync(HOST_CONFIG_FILE, 'utf8')) || {};
+  } catch (e) {
+    hostCfgCache = {};
+  }
+  return hostCfgCache;
+}
+
+function hostCfgSave() {
+  try {
+    fs.writeFileSync(HOST_CONFIG_FILE, JSON.stringify(hostCfgCache || {}), { mode: 0o600 });
+  } catch (e) {}
+}
+
+function hostErrText(data, status) {
+  const parts = [];
+  if (data) {
+    if (Array.isArray(data.errors)) {
+      for (const er of data.errors) {
+        parts.push(er?.detail || er?.message || er?.title || er?.code || JSON.stringify(er));
+      }
+    }
+    for (const k of ['message', 'error', 'detail', 'error_description']) {
+      const v = data[k];
+      if (typeof v === 'string' && v) parts.push(v);
+      else if (v && typeof v === 'object' && typeof v.message === 'string') parts.push(v.message);
+    }
+  }
+  const text = [...new Set(parts.filter(Boolean))].join(' — ');
+  return text || `HTTP ${status}`;
+}
+
+async function hostHttp(url, { method = 'GET', token = '', body } = {}) {
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (e) {
+    throw new Error(`Tidak bisa menghubungi server: ${e.message}`);
+  }
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch (e) {}
+  if (!res.ok) throw new Error(hostErrText(data, res.status));
+  return data;
+}
+
+async function hostCreatePanel(name, runtime) {
+  const key = hostCfgLoad().sillyKey;
+  if (!key) throw new Error('API key panel belum diatur. Admin: /setpanel <API key Silly Development>');
+  const info = await hostHttp(`${SILLY_BASE}/server-creation`, { token: key });
+  const attr = info?.attributes || info || {};
+  if (attr.can_create === false) {
+    throw new Error(
+      `Slot server gratis penuh (punya ${attr.servers_owned ?? '?'} dari ${attr.limit ?? '?'}). Hapus server lama dulu di panel.`,
+    );
+  }
+  const created = await hostHttp(`${SILLY_BASE}/server-creation`, {
+    method: 'POST',
+    token: key,
+    body: { name, runtime },
+  });
+  const a = created?.attributes || created || {};
+  const ident = String(a.identifier || '');
+  return (
+    '🖥 PANEL DIBUAT\n\n' +
+    `Nama    : ${a.name || name}\n` +
+    `Runtime : ${runtime}\n` +
+    `ID      : ${ident || '-'}\n` +
+    `RAM     : ${a.limits?.memory ?? 256} MB\n` +
+    `Disk    : ${a.limits?.disk ?? 1024} MB\n\n` +
+    `Buka panel: https://sillydev.co.uk/panel\n` +
+    (ident ? `Server   : https://sillydev.co.uk/panel/server/${ident}` : '')
+  );
+}
+
+async function hostCreateVps(name, planName) {
+  const token = hostCfgLoad().liteToken;
+  if (!token) throw new Error('Token VPS belum diatur. Admin: /setvps <access token LiteVPS>');
+  const pricing = await hostHttp(`${LITE_BASE}/pricing`);
+  const plans = (pricing?.plans || []).filter((p) => p && p.active !== false);
+  if (!plans.length) throw new Error('Daftar paket VPS kosong.');
+  let plan = null;
+  if (planName) {
+    const q = planName.toLowerCase();
+    plan =
+      plans.find((p) => String(p.name || '').toLowerCase() === q) ||
+      plans.find((p) => String(p.name || '').toLowerCase().includes(q)) ||
+      plans.find((p) => String(p.id) === planName) ||
+      null;
+    if (!plan) throw new Error(`Paket "${planName}" tidak ada. Paket: ${plans.map((p) => p.name).join(', ')}`);
+  } else {
+    plan = plans
+      .slice()
+      .sort((a, b) => Number(a.price_hourly ?? a.price_monthly ?? 0) - Number(b.price_hourly ?? b.price_monthly ?? 0))[0];
+  }
+  const created = await hostHttp(`${LITE_BASE}/vps`, {
+    method: 'POST',
+    token,
+    body: { name, plan_id: plan.id },
+  });
+  let vps = created?.vps || created?.data || created || {};
+  const id = String(vps.id || vps.vps_id || '');
+  for (let i = 0; i < 6 && id; i++) {
+    const st = String(vps.state || '').toLowerCase();
+    if (!['creating', 'pending', 'starting', 'provisioning'].includes(st)) break;
+    await new Promise((r) => setTimeout(r, 5000));
+    try {
+      const r = await hostHttp(`${LITE_BASE}/vps/${id}`, { token });
+      vps = r?.vps || r?.data || r || vps;
+    } catch (e) {
+      break;
+    }
+  }
+  const ip = vps.ipv4 || vps.ip_address || vps.public_ipv4 || vps.public_ip || vps.ip || vps.main_ip || '';
+  return (
+    '🖥 VPS DIBUAT\n\n' +
+    `Nama  : ${vps.name || name}\n` +
+    `ID    : ${id || '-'}\n` +
+    `Paket : ${plan.name} (${plan.vcpu} vCPU, ${plan.memory_mb} MB RAM, ${plan.disk_gb} GB disk)\n` +
+    `State : ${vps.state || '-'}\n` +
+    (ip ? `IP    : ${ip}\n` : '') +
+    `Harga : $${plan.price_hourly ?? '-'}/jam\n\n` +
+    'Kelola di https://litevps.dev\n' +
+    'Catatan: saldo prabayar LiteVPS terpotong per menit. Cek saldo sebelum membuat VPS.'
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2557,7 +2805,7 @@ async function handleUpdate(update) {
     try {
       if (text.startsWith('/')) {
         const head = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
-        if ((head === '/login' || head === '/admin') && msg.message_id) {
+        if ((head === '/login' || head === '/admin' || head === '/setpanel' || head === '/setvps') && msg.message_id) {
           await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
         }
         PENDING.delete(chatId);
@@ -2669,6 +2917,8 @@ async function main() {
   const me = await tg('getMe');
   console.log(`Bot jalan sebagai @${me.username}. Polling dimulai...`);
   waResume().catch((e) => console.log('WhatsApp resume:', e.message));
+  hostCfgLoad();
+  if (!fs.existsSync(HOST_CONFIG_FILE)) hostCfgSave();
 
   let offset = 0;
   while (true) {
