@@ -9,6 +9,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { waToolsReply } from './zam-tools.js';
 
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '');
@@ -2126,6 +2127,13 @@ async function onWaMessages(ev) {
         '';
       if (!text) continue;
       const from = jid.split('@')[0].split(':')[0];
+      // Balas perintah tools (.menu, .maker, .all, .cari, dll.) langsung di WhatsApp.
+      try {
+        const reply = await waToolsReply(text);
+        if (reply && waSock) await waSock.sendMessage(jid, { text: reply });
+      } catch (e) {
+        console.log('WA tools reply:', e.message);
+      }
       const name = m.pushName ? `${m.pushName} ` : '';
       if (!waChatId) continue;
       await send(
