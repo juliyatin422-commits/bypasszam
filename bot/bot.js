@@ -34,6 +34,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const ADMINS = new Set();            // chat id yang sudah login
 const PENDING = new Map();           // chat id -> wizard state
+const AGENT_MODE = new Map();        // chat id -> true = semua pesan ke agent
 
 // ---------------------------------------------------------------------------
 // Telegram helpers
@@ -71,6 +72,60 @@ async function send(chatId, text, extra = {}) {
     if (i < parts.length - 1) delete body.reply_markup;
     await tg('sendMessage', body);
   }
+}
+
+function extractFiles(text) {
+  const files = [];
+  const kept = String(text || '')
+    .split('\n')
+    .filter((line) => {
+      const m = line.trim().match(/^(?:(?:KIRIM|kirim)(?:\s+file)?)\s*:\s*(.+)$/);
+      if (m) {
+        files.push(m[1].trim().replace(/^["'`]|["'`]$/g, ''));
+        return false;
+      }
+      return true;
+    });
+  return { text: kept.join('\n').trim(), files };
+}
+
+async function sendFile(chatId, filePath) {
+  const abs = path.isAbsolute(filePath) ? filePath : path.resolve(AGENT_ROOT, filePath);
+  let st;
+  try {
+    st = fs.statSync(abs);
+  } catch (e) {
+    await send(chatId, `⚠️ File tidak ditemukan: ${filePath}`);
+    return;
+  }
+  if (!st.isFile()) {
+    await send(chatId, `⚠️ Bukan file: ${filePath}`);
+    return;
+  }
+  if (st.size > 50 * 1024 * 1024) {
+    await send(chatId, `⚠️ File terlalu besar untuk Telegram (${Math.round(st.size / 1048576)} MB, batas 50 MB): ${path.basename(abs)}`);
+    return;
+  }
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  form.append('document', new Blob([fs.readFileSync(abs)]), path.basename(abs));
+  let res;
+  try {
+    res = await fetch(`${API}/sendDocument`, { method: 'POST', body: form });
+  } catch (e) {
+    await send(chatId, `⚠️ Gagal kirim file: ${e.message}`);
+    return;
+  }
+  const data = await res.json().catch(() => null);
+  if (!data || !data.ok) {
+    await send(chatId, `⚠️ Gagal kirim file: ${data?.description || `HTTP ${res.status}`}`);
+  }
+}
+
+async function sendAgentMessage(chatId, text) {
+  const { text: clean, files } = extractFiles(text);
+  if (clean) await send(chatId, clean.slice(0, 4000));
+  for (const f of files) await sendFile(chatId, f);
 }
 
 async function edit(chatId, messageId, text, extra = {}) {
@@ -498,7 +553,7 @@ async function runAgent(chatId, task) {
     await send(chatId, '🖥 AGENT\n\nKirim tugas, contoh:\n/agent download APK dari link ini lalu lihat isinya\n/agent ubah judul di index.html lalu build');
     return;
   }
-  await send(chatId, `⏳ Sedang mengerjakan: ${truncate(task, 300)}`);
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   if (/^(1|true|yes)$/i.test(String(process.env.HERMES_ENABLED || '').trim())) {
     try {
       const hermesOut = await askHermes(task);
@@ -517,9 +572,10 @@ async function runAgent(chatId, task) {
     'Alat yang tersedia: bash, curl, wget, unzip, zip, tar, node, npm, python3, git, java, apktool, gradle (jika terpasang di runner).\n' +
     'Aturan balasan (WAJIB dipatuhi):\n' +
     '1. Untuk menjalankan perintah, tulis TEPAT satu blok kode seperti:\n```sh\nls -la\n```\n' +
-    '2. Sebelum blok kode boleh ada 0-1 kalimat pesan singkat untuk user (bahasa Indonesia). Pesan itu dikirim ke user. Jangan pernah menaruh output terminal di pesan.\n' +
+    '2. Sebelum blok kode boleh ada 0-1 kalimat pesan singkat untuk user (bahasa Indonesia), seperti ngobrol biasa dengan teman. Pesan itu dikirim ke user. Jangan pernah menaruh output terminal di pesan. Jangan bilang "sedang mengerjakan".\n' +
     '3. Jangan menampilkan output mentah; output hanya ada di riwayat langkah untukmu.\n' +
     '4. Jika tugas sudah selesai, balas TANPA blok kode dengan awalan "JAWABAN:" lalu ringkasan akhir singkat (sebut file yang diubah, diunduh, atau di-build).\n' +
+    '4b. Untuk mengirim file ke chat (APK, ZIP, gambar, dll), tulis satu baris "KIRIM: path/file" di luar blok kode, di pesan atau di JAWABAN. File maksimal 50 MB.\n' +
     '5. Perintah boleh panjang, memakai && atau beberapa baris, misalnya: curl -L -o app.apk "LINK" && unzip -l app.apk.\n' +
     '6. Untuk mediafire pakai link download langsung dari catatan di bawah dengan curl -L.\n' +
     '7. Jika perintah gagal, baca error di riwayat lalu coba cara lain. Jangan menyerah cepat.\n' +
@@ -542,16 +598,15 @@ async function runAgent(chatId, task) {
     const m = answer.match(/```(?:sh|bash|shell)?\s*\n([\s\S]*?)```/);
     const outside = answer.replace(/```[\s\S]*?```/g, '').replace(/^\s*JAWABAN:\s*/i, '').trim();
     if (!m) {
-      const final = outside || answer.trim();
-      await send(chatId, final.slice(0, 4000));
+      await sendAgentMessage(chatId, outside || answer.trim());
       return;
     }
     const cmd = m[1].trim();
     if (!cmd) {
-      await send(chatId, truncate(outside || answer, 4000));
+      await sendAgentMessage(chatId, outside || answer);
       return;
     }
-    if (outside) await send(chatId, `💬 ${truncate(outside, 1000)}`);
+    if (outside) await sendAgentMessage(chatId, truncate(outside, 1000));
     if (AGENT_BLOCKED.some((re) => re.test(cmd))) {
       await send(chatId, `⛔ Perintah diblokir: ${truncate(cmd, 300)}`);
       return;
@@ -571,7 +626,7 @@ async function runAgent(chatId, task) {
       prompt + (log.length ? log.join('\n') : '(belum ada)') + '\n\nSemua langkah selesai. Tulis jawaban akhir singkat untuk user dengan awalan "JAWABAN:".',
     );
     const text = final.replace(/^\s*JAWABAN:\s*/i, '').replace(/```[\s\S]*?```/g, '').trim();
-    if (text) await send(chatId, text.slice(0, 4000));
+    if (text) await sendAgentMessage(chatId, text);
   } catch (e) {
     console.log('Ringkasan agent gagal:', e.message);
   }
@@ -1336,7 +1391,8 @@ async function handleCommand(chatId, text, firstName) {
         '/setproxy <url|-> \n\n' +
         '🤖 AI\n' +
         '/ai <pertanyaan> — tanya AI tentang website\n' +
-        '/agent <tugas> — Hermes Agent + 9Router (baca file + terminal)\n\n' +
+        '/agent <tugas> — agent (baca/ubah file, download, build, kirim file)\n' +
+        '/modeagent on|off — semua pesan langsung ke agent tanpa /agent\n\n' +
         '/batal — batalkan proses\n' +
         '/logout — keluar admin',
     );
@@ -1416,6 +1472,26 @@ async function handleCommand(chatId, text, firstName) {
   }
 
   if (!(await requireAdmin(chatId))) return;
+
+  if (cmd === '/modeagent') {
+    const v = (args[0] || '').toLowerCase();
+    if (!v) {
+      await send(chatId, `Mode agent: ${AGENT_MODE.get(chatId) ? 'AKTIF' : 'MATI'}\n\nPakai: /modeagent on atau /modeagent off`);
+      return;
+    }
+    if (['on', 'aktif', '1', 'true'].includes(v)) {
+      AGENT_MODE.set(chatId, true);
+      await send(chatId, 'Mode agent AKTIF. Semua pesanmu langsung dikerjakan agent. Ketik /modeagent off untuk mematikan.');
+      return;
+    }
+    if (['off', 'mati', '0', 'false'].includes(v)) {
+      AGENT_MODE.delete(chatId);
+      await send(chatId, 'Mode agent MATI.');
+      return;
+    }
+    await send(chatId, 'Pakai: /modeagent on atau /modeagent off');
+    return;
+  }
 
   if (cmd === '/agent') {
     const task = args.join(' ').trim();
@@ -1843,7 +1919,26 @@ async function handleUpdate(update) {
     const msg = update.message;
     const chatId = msg.chat.id;
     const text = (msg.text || '').trim();
-    if (!text) return;
+    if (!text) {
+      const fileId = msg.document?.file_id || msg.video?.file_id || msg.audio?.file_id || (msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : '');
+      if (!fileId || !AGENT_MODE.get(chatId) || !ADMINS.has(chatId)) return;
+      try {
+        const name = msg.document?.file_name || msg.video?.file_name || msg.audio?.file_name || `foto-${msg.message_id}.jpg`;
+        const f = await tg('getFile', { file_id: fileId });
+        const res = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${f.file_path}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const dir = path.join(AGENT_ROOT, 'uploads');
+        fs.mkdirSync(dir, { recursive: true });
+        const safe = String(name).replace(/[^a-zA-Z0-9._-]/g, '_');
+        const dest = path.join(dir, `${msg.message_id}-${safe}`);
+        fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+        const caption = (msg.caption || '').trim();
+        await runAgent(chatId, `File dari user sudah diunduh ke ${dest}\n${caption || 'Lihat dan proses file ini.'}`);
+      } catch (e) {
+        await send(chatId, `⚠️ Gagal mengunduh file: ${e.message}`);
+      }
+      return;
+    }
     try {
       if (text.startsWith('/')) {
         const head = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
@@ -1876,6 +1971,11 @@ async function handleUpdate(update) {
       if (/^(kode|kodesaldo|buatkode|buatsaldo)\s+/i.test(text)) {
         if (!(await requireAdmin(chatId))) return;
         await runQuickLine(chatId, text);
+        return;
+      }
+      if (AGENT_MODE.get(chatId)) {
+        if (!(await requireAdmin(chatId))) return;
+        await runAgent(chatId, text);
         return;
       }
       await send(chatId, 'Ketik /start untuk membuka menu, atau /help untuk bantuan.');
