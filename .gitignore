@@ -1,7 +1,2 @@
 bot/bot.log
 bot/bot.pid
-bot/node_modules/
-bot/.wa-auth/
-bot/.wa-state.json
-bot/uploads/
-bot/.agent-logs/
