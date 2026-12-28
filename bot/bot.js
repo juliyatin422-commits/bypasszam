@@ -900,21 +900,21 @@ function hostMenu() {
     text:
       '🖥 PANEL PTERODACTYL & VPS\n\n' +
       `API key panel : ${cfg.sillyKey ? 'sudah diatur' : 'belum diatur'}\n` +
-      `Token VPS     : ${cfg.liteToken ? 'sudah diatur' : 'belum diatur'}\n\n` +
+      `Token VPS     : ${cfg.pcToken ? 'sudah diatur' : 'belum diatur (isi opsional)'}\n\n` +
       'Buat panel gratis (Silly Development, 256 MB RAM, 1 GB disk):\n' +
       '/panel <nama> [nodejs|python|bun|lua]\n\n' +
-      'Buat VPS (LiteVPS, saldo prabayar):\n' +
-      '/vps <nama> [paket] [template]\n\n' +
+      'Buat VPS gratis (PC Place, 1 GB RAM, 1 vCPU, 10 GB disk):\n' +
+      '/vps <nama>\n\n' +
       'Atur kunci (khusus admin):\n' +
       '/setpanel <API key Silly Development>\n' +
-      '/setvps <access token LiteVPS>\n\n' +
+      '/setvps <token PC Place>\n\n' +
       'Cara ambil kunci:\n' +
       '1. Daftar di https://sillydev.co.uk lalu buka panel → Account → API keys → buat key (diawali sdevc_).\n' +
-      '2. Daftar di https://litevps.dev lalu buat access token (diawali vtk_) di menu tokens.',
+      '2. PC Place tidak wajib token. Tanpa token, VPS gratis jalan 30 menit. Untuk VPS gratis 100 jam/bulan, masuk dengan GitHub di https://pc.place/free lalu pakai token (diawali pcp_).',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🌐 Panel Silly Development', url: 'https://sillydev.co.uk/panel' }],
-        [{ text: '🌐 LiteVPS', url: 'https://litevps.dev' }],
+        [{ text: '🌐 PC Place', url: 'https://pc.place' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -1487,9 +1487,9 @@ async function handleCommand(chatId, text, firstName) {
         '/waoff — putuskan WhatsApp\n\n' +
         '🖥 PANEL & VPS\n' +
         '/panel <nama> [nodejs|python|bun|lua] — buat panel Pterodactyl gratis\n' +
-        '/vps <nama> [paket] [template] — buat VPS\n' +
+        '/vps <nama> — buat VPS gratis (PC Place)\n' +
         '/setpanel <api key> — simpan API key Silly Development\n' +
-        '/setvps <token> — simpan access token LiteVPS\n\n' +
+        '/setvps <token> — simpan token PC Place (opsional)\n\n' +
         '/batal — batalkan proses\n' +
         '/logout — keluar admin',
     );
@@ -1608,13 +1608,13 @@ async function handleCommand(chatId, text, firstName) {
     if (!(await requireAdmin(chatId))) return;
     const token = args.join('').trim();
     if (!token) {
-      await send(chatId, 'Format: /setvps <access token LiteVPS>\nBuat di https://litevps.dev → Access tokens (diawali vtk_).');
+      await send(chatId, 'Format: /setvps <token PC Place>\nMasuk dengan GitHub di https://pc.place/free lalu salin token (diawali pcp_). Token ini opsional.');
       return;
     }
     const cfg = hostCfgLoad();
-    cfg.liteToken = token;
+    cfg.pcToken = token;
     hostCfgSave();
-    await send(chatId, '✅ Token VPS tersimpan. Buat VPS: /vps <nama> [paket] [template]');
+    await send(chatId, '✅ Token VPS tersimpan. Buat VPS: /vps <nama>');
     return;
   }
 
@@ -1642,10 +1642,9 @@ async function handleCommand(chatId, text, firstName) {
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 40);
-    const plan = args.slice(1).join(' ').trim();
-    await send(chatId, `⏳ Membuat VPS "${name}"${plan ? ` (${plan})` : ''}...`);
+    await send(chatId, `⏳ Membuat VPS gratis "${name}"...`);
     try {
-      await send(chatId, await hostCreateVps(name, plan));
+      await send(chatId, await hostCreateVps(name));
     } catch (e) {
       await send(chatId, `❌ Gagal buat VPS: ${e.message}`);
     }
@@ -2133,11 +2132,11 @@ async function handleCallback(cb) {
 }
 
 // ---------------------------------------------------------------------------
-// Panel Pterodactyl (Silly Development) & VPS (LiteVPS)
+// Panel Pterodactyl (Silly Development) & VPS gratis (PC Place)
 // ---------------------------------------------------------------------------
 
 const SILLY_BASE = 'https://sillydev.co.uk/panel/api/v1/client';
-const LITE_BASE = 'https://api.litevps.dev/api';
+const PC_BASE = 'https://api.pc.place';
 const HOST_CONFIG_FILE = path.join(BOT_DIR, '.host-config.json');
 let hostCfgCache = null;
 
@@ -2173,6 +2172,8 @@ function hostErrText(data, status) {
     if (typeof data.balance === 'number') {
       parts.push(`saldo $${Number(data.balance).toFixed(2)}` + (typeof data.required === 'number' ? `, butuh $${Number(data.required).toFixed(2)}` : ''));
     }
+    if (typeof data.retry_minutes === 'number') parts.push(`coba lagi ${data.retry_minutes} menit`);
+    else if (data.code === 'invalid_token') parts.push('token salah atau sudah tidak berlaku');
   }
   const text = [...new Set(parts.filter(Boolean))].join(' — ');
   return text || `HTTP ${status}`;
@@ -2231,86 +2232,70 @@ async function hostCreatePanel(name, runtime) {
   );
 }
 
-async function hostCreateVps(name, planArg) {
-  const token = hostCfgLoad().liteToken;
-  if (!token) throw new Error('Token VPS belum diatur. Admin: /setvps <access token LiteVPS>');
-  const pricing = await hostHttp(`${LITE_BASE}/pricing`);
-  const plans = (pricing?.plans || []).filter((p) => p && p.active !== false);
-  if (!plans.length) throw new Error('Daftar paket VPS kosong.');
-  const tplRaw = await hostHttp(`${LITE_BASE}/templates`, { token });
-  const templates = (Array.isArray(tplRaw) ? tplRaw : tplRaw?.templates || tplRaw?.data || []) || [];
-  if (!templates.length) throw new Error('Daftar template VPS kosong.');
-
-  let planName = String(planArg || '').trim();
-  let template = null;
-  const words = planName.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    const lastQ = words[words.length - 1].toLowerCase();
-    const t = templates.find((t) => String(t.slug || '').toLowerCase() === lastQ);
-    if (t) {
-      template = t;
-      planName = words.slice(0, -1).join(' ');
+async function hostCreateVps(name) {
+  const token = hostCfgLoad().pcToken;
+  let started = null;
+  let apiToken = token || '';
+  let usedToken = false;
+  if (token) {
+    try {
+      started = await hostHttp(`${PC_BASE}/v1/pcs`, {
+        method: 'POST',
+        token,
+        body: { name, size: '1gb' },
+      });
+      usedToken = true;
+    } catch (e) {
+      started = null;
     }
   }
-  if (!template && planName) {
-    const q = planName.toLowerCase();
-    const t = templates.find((t) => String(t.slug || '').toLowerCase() === q);
-    if (t) {
-      template = t;
-      planName = '';
-    }
+  if (!started) {
+    started = await hostHttp(`${PC_BASE}/v1/start`, {
+      method: 'POST',
+      body: { name },
+    });
+    apiToken = started?.api_token || token || '';
   }
-  if (!template) template = templates[0];
-
-  let plan = null;
-  if (planName) {
-    const q = planName.toLowerCase();
-    plan =
-      plans.find((p) => String(p.name || '').toLowerCase() === q) ||
-      plans.find((p) => String(p.name || '').toLowerCase().includes(q)) ||
-      plans.find((p) => String(p.id) === planName) ||
-      null;
-    if (!plan) throw new Error(`Paket "${planName}" tidak ada. Paket: ${plans.map((p) => p.name).join(', ')}`);
-  } else if (template.plan_id) {
-    plan = plans.find((p) => String(p.id) === String(template.plan_id)) || null;
-  }
-  if (!plan) {
-    plan = plans
-      .slice()
-      .sort((a, b) => Number(a.price_hourly ?? a.price_monthly ?? 0) - Number(b.price_hourly ?? b.price_monthly ?? 0))[0];
-  }
-  const body = { name, template: template.slug, plan_id: plan.id };
-  const created = await hostHttp(`${LITE_BASE}/vps`, {
-    method: 'POST',
-    token,
-    body,
-  });
-  let vps = created?.vps || created?.data || created || {};
-  const id = String(vps.id || vps.vps_id || '');
-  for (let i = 0; i < 12 && id; i++) {
-    const st = String(vps.state || '').toLowerCase();
-    if (!['creating', 'pending', 'starting', 'provisioning'].includes(st)) break;
+  const pcName = String(started?.name || name);
+  let pc = started?.pc || started || {};
+  for (let i = 0; i < 24; i++) {
+    const st = String(pc.state || '').toLowerCase();
+    if (st === 'running' || st === 'failed') break;
     await new Promise((r) => setTimeout(r, 5000));
     try {
-      const r = await hostHttp(`${LITE_BASE}/vps/${id}`, { token });
-      vps = r?.vps || r?.data || r || vps;
+      const r = await hostHttp(`${PC_BASE}/v1/pcs/${encodeURIComponent(pcName)}?full=1`, { token: apiToken });
+      pc = r?.pc || r || pc;
     } catch (e) {
       break;
     }
   }
-  const ip = vps.ip_address || vps.ipv4 || vps.public_ip || vps.ip || vps.main_ip || '';
+  const host = pc.ssh_host || pc.host || '';
+  const port = pc.ssh_port || 22;
+  const pass = pc.password || pc.ssh_password || '';
+  const user = pc.ssh_user || pc.username || 'pc';
+  const desktop = pc.desktop || pc.desktop_url || '';
+  const keepUrl = started?.account_url || pc.account_url || started?.pay_url || '';
+  const freeUntil = started?.free_until || pc.free_until || pc.expires_at || '';
+  let untilText = freeUntil;
+  if (typeof freeUntil === 'number') {
+    const ms = freeUntil > 1e12 ? freeUntil : freeUntil * 1000;
+    untilText = new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  }
   return (
-    '🖥 VPS DIBUAT\n\n' +
-    `Nama     : ${vps.name || name}\n` +
-    `ID       : ${id || '-'}\n` +
-    `Paket    : ${plan.name} (${plan.vcpu} vCPU, ${plan.memory_mb} MB RAM, ${plan.disk_gb} GB disk)\n` +
-    `Template : ${template.slug || template.name || '-'}\n` +
-    `State    : ${vps.state || '-'}\n` +
-    (ip ? `IP       : ${ip}\n` : '') +
-    (vps.domain_name ? `Domain   : ${vps.domain_name}\n` : '') +
-    `Harga    : $${plan.price_hourly ?? '-'}/jam\n\n` +
-    'Kelola di https://litevps.dev\n' +
-    'Catatan: saldo prabayar LiteVPS terpotong per menit. Minimal saldo $1 untuk membuat VPS.'
+    '🖥 VPS GRATIS DIBUAT (PC Place)\n\n' +
+    `Nama   : ${pc.name || pcName}\n` +
+    `Paket  : 1 GB RAM, 1 vCPU, 10 GB disk\n` +
+    `State  : ${pc.state || '-'}\n` +
+    (host ? `SSH    : ssh ${user}@${host}${Number(port) === 22 ? '' : ` -p ${port}`}\n` : '') +
+    (pass ? `Sandi  : ${pass}\n` : '') +
+    (desktop ? `Desktop: ${desktop}\n` : '') +
+    (untilText ? `Gratis s/d: ${untilText}\n` : '') +
+    '\n' +
+    (usedToken
+      ? 'Dibuat pakai token PC Place kamu. VPS tidur setelah 15 menit tidak dipakai dan bangun lagi saat dipanggil.\n\n'
+      : 'Tanpa token: VPS gratis jalan 30 menit lalu jeda, dan dihapus 1 hari kemudian kalau tidak disimpan.\n\n') +
+    (keepUrl ? `Simpan VPS ini (gratis, login email): ${keepUrl}\n` : '') +
+    'Kelola: https://pc.place'
   );
 }
 
