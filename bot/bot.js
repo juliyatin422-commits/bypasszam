@@ -29,7 +29,7 @@ const HERMES_MODEL = process.env.HERMES_MODEL || 'hermes-agent';
 const BOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HERMES_ENV_FILE = process.env.HERMES_ENV_FILE || path.resolve(BOT_DIR, '..', '..', 'infra', 'hermes-data', '.env');
 const AGENT_ROOT = process.env.AGENT_ROOT || path.resolve(BOT_DIR, '..');
-const AGENT_MAX_STEPS = 6;
+const AGENT_MAX_STEPS = 15;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const ADMINS = new Set();            // chat id yang sudah login
@@ -491,11 +491,11 @@ async function runAgent(chatId, task) {
   let prompt =
     'Kamu adalah agent terminal di server bot bypasszam.web.id.\n' +
     `Folder kerja: ${AGENT_ROOT}\n` +
-    'Kamu bisa membaca file dan menjalankan perintah bash di folder proyek lewat terminal.\n' +
+    'Tugas utama kamu adalah memodifikasi aplikasi (kode website di folder kerja): membaca file, mengubah atau menambah file, dan menjalankan perintah lewat terminal.\n' +
     'Aturan balasan (WAJIB dipatuhi):\n' +
     '1. Jika perlu menjalankan perintah, balas HANYA dengan satu blok kode seperti:\n```sh\nls -la\n```\n' +
     '2. Jangan menjelaskan dulu, langsung blok kode.\n' +
-    '3. Jika sudah cukup informasi, balas dengan awalan "JAWABAN:" lalu jawaban akhir untuk user.\n' +
+    '3. Jika sudah cukup informasi atau perubahan sudah selesai, balas dengan awalan "JAWABAN:" lalu jawaban akhir untuk user (sebutkan file yang diubah).\n' +
     '4. Jangan jalankan perintah berbahaya (hapus sistem, shutdown, sudo, dll).\n' +
     '5. Jangan menampilkan token, password, atau secret.\n\n' +
     'Pengetahuan website:\n' +
@@ -537,7 +537,15 @@ async function runAgent(chatId, task) {
     await send(chatId, `▶️ ${truncate(cmd, 500)}\n${truncate(output, 1800)}`);
     log.push(`Langkah ${step}:\nPerintah: ${cmd}\nOutput:\n${output}`);
   }
-  await send(chatId, '⚠️ Agent mencapai batas langkah. Coba beri tugas yang lebih spesifik.');
+  try {
+    const final = await askAI(
+      prompt + (log.length ? log.join('\n') : '(belum ada)') + '\n\nSemua langkah selesai. Tulis jawaban akhir singkat untuk user dengan awalan "JAWABAN:".',
+    );
+    const text = final.replace(/^\s*JAWABAN:\s*/i, '').trim();
+    if (text) await send(chatId, `🖥 Hasil agent:\n\n${text.slice(0, 4000)}`);
+  } catch (e) {
+    console.log('Ringkasan agent gagal:', e.message);
+  }
 }
 
 // ---------------------------------------------------------------------------
