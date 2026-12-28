@@ -29,7 +29,7 @@ const HERMES_MODEL = process.env.HERMES_MODEL || 'hermes-agent';
 const BOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HERMES_ENV_FILE = process.env.HERMES_ENV_FILE || path.resolve(BOT_DIR, '..', '..', 'infra', 'hermes-data', '.env');
 const AGENT_ROOT = process.env.AGENT_ROOT || path.resolve(BOT_DIR, '..');
-const AGENT_MAX_STEPS = 15;
+const AGENT_MAX_STEPS = 20;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 const ADMINS = new Set();            // chat id yang sudah login
@@ -472,12 +472,33 @@ async function askHermes(task) {
   return msg;
 }
 
+async function resolveDirectLinks(task) {
+  const notes = [];
+  const urls = String(task).match(/https?:\/\/[^\s]+/g) || [];
+  for (const raw of urls) {
+    const u = raw.replace(/[)\].,]+$/, '');
+    if (!/mediafire\.com/i.test(u)) continue;
+    try {
+      const res = await fetch(u, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' },
+        signal: AbortSignal.timeout(20000),
+      });
+      const html = await res.text();
+      const m =
+        html.match(/href="(https?:\/\/download[^"]*mediafire\.com\/[^"]+)"/i) ||
+        html.match(/(https?:\/\/download[^"'\s<>]+mediafire\.com\/[^"'\s<>]+)/i);
+      if (m) notes.push(`Link download langsung MediaFire (pakai curl -L -o nama-file): ${m[1].replace(/&amp;/g, '&')}`);
+    } catch (e) {}
+  }
+  return notes.join('\n');
+}
+
 async function runAgent(chatId, task) {
   if (!task) {
-    await send(chatId, '🖥 AGENT TERMINAL\n\nKirim tugas untuk agent, contoh:\n/agent lihat isi folder dan jelaskan file website\n/agent cari file yang menyebut redeem lalu ringkas');
+    await send(chatId, '🖥 AGENT\n\nKirim tugas, contoh:\n/agent download APK dari link ini lalu lihat isinya\n/agent ubah judul di index.html lalu build');
     return;
   }
-  await send(chatId, `🖥 Agent mulai bekerja...\nTugas: ${task}`);
+  await send(chatId, `⏳ Sedang mengerjakan: ${truncate(task, 300)}`);
   if (/^(1|true|yes)$/i.test(String(process.env.HERMES_ENABLED || '').trim())) {
     try {
       const hermesOut = await askHermes(task);
@@ -487,17 +508,24 @@ async function runAgent(chatId, task) {
       console.log('Hermes gagal:', e.message);
     }
   }
+  const directNotes = await resolveDirectLinks(task);
   const log = [];
   let prompt =
-    'Kamu adalah agent terminal di server bot bypasszam.web.id.\n' +
+    'Kamu adalah agent seperti Freebuff: kamu bekerja sendiri di terminal server bot bypasszam.web.id sampai tugas user selesai.\n' +
     `Folder kerja: ${AGENT_ROOT}\n` +
-    'Tugas utama kamu adalah memodifikasi aplikasi (kode website di folder kerja): membaca file, mengubah atau menambah file, dan menjalankan perintah lewat terminal.\n' +
+    'Tugas utama: memodifikasi aplikasi (kode website di folder kerja), download file (misalnya APK dari MediaFire), ekstrak, build, dan menjalankan perintah lain.\n' +
+    'Alat yang tersedia: bash, curl, wget, unzip, zip, tar, node, npm, python3, git, java, apktool, gradle (jika terpasang di runner).\n' +
     'Aturan balasan (WAJIB dipatuhi):\n' +
-    '1. Jika perlu menjalankan perintah, balas HANYA dengan satu blok kode seperti:\n```sh\nls -la\n```\n' +
-    '2. Jangan menjelaskan dulu, langsung blok kode.\n' +
-    '3. Jika sudah cukup informasi atau perubahan sudah selesai, balas dengan awalan "JAWABAN:" lalu jawaban akhir untuk user (sebutkan file yang diubah).\n' +
-    '4. Jangan jalankan perintah berbahaya (hapus sistem, shutdown, sudo, dll).\n' +
-    '5. Jangan menampilkan token, password, atau secret.\n\n' +
+    '1. Untuk menjalankan perintah, tulis TEPAT satu blok kode seperti:\n```sh\nls -la\n```\n' +
+    '2. Sebelum blok kode boleh ada 0-1 kalimat pesan singkat untuk user (bahasa Indonesia). Pesan itu dikirim ke user. Jangan pernah menaruh output terminal di pesan.\n' +
+    '3. Jangan menampilkan output mentah; output hanya ada di riwayat langkah untukmu.\n' +
+    '4. Jika tugas sudah selesai, balas TANPA blok kode dengan awalan "JAWABAN:" lalu ringkasan akhir singkat (sebut file yang diubah, diunduh, atau di-build).\n' +
+    '5. Perintah boleh panjang, memakai && atau beberapa baris, misalnya: curl -L -o app.apk "LINK" && unzip -l app.apk.\n' +
+    '6. Untuk mediafire pakai link download langsung dari catatan di bawah dengan curl -L.\n' +
+    '7. Jika perintah gagal, baca error di riwayat lalu coba cara lain. Jangan menyerah cepat.\n' +
+    '8. Jangan jalankan perintah berbahaya (hapus sistem, shutdown, sudo, dll).\n' +
+    '9. Jangan menampilkan token, password, atau secret.\n\n' +
+    (directNotes ? `Catatan link:\n${directNotes}\n\n` : '') +
     'Pengetahuan website:\n' +
     siteContext() +
     `\n\nTugas user: ${task}\n\nRiwayat langkah:\n`;
@@ -512,37 +540,38 @@ async function runAgent(chatId, task) {
       return;
     }
     const m = answer.match(/```(?:sh|bash|shell)?\s*\n([\s\S]*?)```/);
+    const outside = answer.replace(/```[\s\S]*?```/g, '').replace(/^\s*JAWABAN:\s*/i, '').trim();
     if (!m) {
-      const final = answer.replace(/^\s*JAWABAN:\s*/i, '').trim();
-      await send(chatId, `🖥 Hasil agent:\n\n${final.slice(0, 4000)}`);
+      const final = outside || answer.trim();
+      await send(chatId, final.slice(0, 4000));
       return;
     }
     const cmd = m[1].trim();
     if (!cmd) {
-      await send(chatId, `🖥 Hasil agent:\n\n${truncate(answer, 4000)}`);
+      await send(chatId, truncate(outside || answer, 4000));
       return;
     }
+    if (outside) await send(chatId, `💬 ${truncate(outside, 1000)}`);
     if (AGENT_BLOCKED.some((re) => re.test(cmd))) {
       await send(chatId, `⛔ Perintah diblokir: ${truncate(cmd, 300)}`);
       return;
     }
     let output = '';
     try {
-      const r = await execAsync(cmd, { cwd: AGENT_ROOT, timeout: 20000, maxBuffer: 1024 * 1024, env: agentEnv() });
+      const r = await execAsync(cmd, { cwd: AGENT_ROOT, timeout: 300000, maxBuffer: 4 * 1024 * 1024, env: agentEnv() });
       output = `${r.stdout || ''}${r.stderr || ''}`;
     } catch (e) {
       output = `${e.stdout || ''}${e.stderr || ''}${e.killed ? '\n(perintah dihentikan karena terlalu lama)' : ''}` || `(error: ${e.message})`;
     }
-    output = truncate(output, 2500) || '(tidak ada output)';
-    await send(chatId, `▶️ ${truncate(cmd, 500)}\n${truncate(output, 1800)}`);
+    output = truncate(output, 3000) || '(tidak ada output)';
     log.push(`Langkah ${step}:\nPerintah: ${cmd}\nOutput:\n${output}`);
   }
   try {
     const final = await askAI(
       prompt + (log.length ? log.join('\n') : '(belum ada)') + '\n\nSemua langkah selesai. Tulis jawaban akhir singkat untuk user dengan awalan "JAWABAN:".',
     );
-    const text = final.replace(/^\s*JAWABAN:\s*/i, '').trim();
-    if (text) await send(chatId, `🖥 Hasil agent:\n\n${text.slice(0, 4000)}`);
+    const text = final.replace(/^\s*JAWABAN:\s*/i, '').replace(/```[\s\S]*?```/g, '').trim();
+    if (text) await send(chatId, text.slice(0, 4000));
   } catch (e) {
     console.log('Ringkasan agent gagal:', e.message);
   }
