@@ -50,6 +50,15 @@ jobs:
           flutter create warmup >/dev/null
           cd warmup
           flutter build apk --release
+      - name: Pulihkan sesi WhatsApp
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            bot/.wa-auth
+            bot/.wa-state.json
+          key: wa-auth-${{ github.run_id }}
+          restore-keys: |
+            wa-auth-
       - name: Jalankan bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -59,3 +68,11 @@ jobs:
           cd bot
           npm install --no-audit --no-fund
           node bot.js
+      - name: Simpan sesi WhatsApp
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            bot/.wa-auth
+            bot/.wa-state.json
+          key: wa-auth-${{ github.run_id }}

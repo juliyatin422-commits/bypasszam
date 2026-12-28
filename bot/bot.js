@@ -1452,6 +1452,11 @@ async function handleCommand(chatId, text, firstName) {
         '/ai <pertanyaan> — tanya AI tentang website\n' +
         '/agent <tugas> — agent (baca/ubah file, download, build, kirim file)\n' +
         '/modeagent on|off — semua pesan langsung ke agent tanpa /agent\n\n' +
+        '📱 WHATSAPP\n' +
+        '/pair <nomor> — minta kode pairing WhatsApp (contoh: /pair 08123456789)\n' +
+        '/wa <nomor> <pesan> — kirim pesan WhatsApp\n' +
+        '/wastatus — cek status WhatsApp\n' +
+        '/waoff — putuskan WhatsApp\n\n' +
         '/batal — batalkan proses\n' +
         '/logout — keluar admin',
     );
@@ -1549,6 +1554,64 @@ async function handleCommand(chatId, text, firstName) {
       return;
     }
     await send(chatId, 'Pakai: /modeagent on atau /modeagent off');
+    return;
+  }
+
+  if (cmd === '/pair') {
+    const number = waNormalizeNumber(args.join(' '));
+    if (!number) {
+      await send(chatId, 'Format: /pair <nomor WhatsApp>\nContoh: /pair 08123456789 atau /pair 628123456789');
+      return;
+    }
+    await send(chatId, `⏳ Meminta kode pairing WhatsApp untuk +${number}...`);
+    try {
+      const code = await waPair(chatId, number);
+      await send(
+        chatId,
+        `🔗 KODE PAIRING WHATSAPP\n\n${code}\n\nCara pakai:\n1. Buka WhatsApp di HP nomor +${number}.\n2. Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon.\n3. Masukkan kode di atas.\n\nSetelah tersambung, menu WhatsApp cuma .rvo.`,
+      );
+    } catch (e) {
+      await send(chatId, `❌ Gagal pairing: ${e.message}`);
+    }
+    return;
+  }
+
+  if (cmd === '/wastatus') {
+    const id = waSock?.user?.id ? String(waSock.user.id).split(':')[0].split('@')[0] : waNumber;
+    await send(
+      chatId,
+      `📱 WhatsApp: ${waStatus}${id ? ` (+${id})` : ''}\n\n/pair <nomor> — tautkan WhatsApp\n/wa <nomor> <pesan> — kirim pesan WA\n/waoff — putuskan WhatsApp`,
+    );
+    return;
+  }
+
+  if (cmd === '/waoff' || cmd === '/unpair') {
+    await waOff();
+    await send(chatId, 'WhatsApp diputuskan dan sesinya dihapus.');
+    return;
+  }
+
+  if (cmd === '/wa') {
+    if (args.length < 2) {
+      await send(chatId, 'Format: /wa <nomor> <pesan>\nContoh: /wa 08123456789 halo dari Telegram');
+      return;
+    }
+    const number = waNormalizeNumber(args[0]);
+    const message = args.slice(1).join(' ').trim();
+    if (!number) {
+      await send(chatId, 'Nomor WhatsApp tidak valid. Contoh: /wa 08123456789 halo');
+      return;
+    }
+    if (!message) {
+      await send(chatId, 'Pesannya kosong. Contoh: /wa 08123456789 halo');
+      return;
+    }
+    try {
+      await waSend(number, message);
+      await send(chatId, `✅ Terkirim ke +${number}.`);
+    } catch (e) {
+      await send(chatId, `❌ Gagal kirim WA: ${e.message}`);
+    }
     return;
   }
 
@@ -1970,6 +2033,486 @@ async function handleCallback(cb) {
 }
 
 // ---------------------------------------------------------------------------
+// WhatsApp (Baileys) — tautkan pakai kode pairing, menu cuma .rvo
+// ---------------------------------------------------------------------------
+
+const WA_AUTH_DIR = process.env.WA_AUTH_DIR || path.join(BOT_DIR, '.wa-auth');
+const WA_STATE_FILE = path.join(BOT_DIR, '.wa-state.json');
+let waSock = null;
+let waStatus = 'mati';
+let waChatId = null;
+let waNumber = '';
+let waBusy = false;
+
+const waSentIds = new Set();
+const waSeenIds = new Set();
+const waViewOnceByJid = new Map(); // jid -> [{ key, inner }] pesan sekali lihat terakhir
+
+function waKeep(set, id, max = 500) {
+  if (!id) return;
+  set.add(String(id));
+  if (set.size > max) set.delete(set.values().next().value);
+}
+
+function waSaveState() {
+  try {
+    fs.writeFileSync(WA_STATE_FILE, JSON.stringify({ chatId: waChatId, number: waNumber }));
+  } catch (e) {}
+}
+
+function waLoadState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(WA_STATE_FILE, 'utf8'));
+    if (s && s.chatId) waChatId = s.chatId;
+    if (s && s.number) waNumber = String(s.number);
+  } catch (e) {}
+}
+
+function waLogger() {
+  const noop = () => {};
+  const l = { level: 'silent', trace: noop, debug: noop, info: noop, warn: noop, error: noop, fatal: noop };
+  l.child = () => l;
+  return l;
+}
+
+function waClearAuth() {
+  try {
+    fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true });
+  } catch (e) {}
+}
+
+function waIsRegistered() {
+  try {
+    const creds = JSON.parse(fs.readFileSync(path.join(WA_AUTH_DIR, 'creds.json'), 'utf8'));
+    return !!(creds && creds.registered);
+  } catch (e) {
+    return false;
+  }
+}
+
+function waNormalizeNumber(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('0')) d = '62' + d.slice(1);
+  else if (d.startsWith('8')) d = '62' + d;
+  if (d.length < 10 || d.length > 15) return '';
+  return d;
+}
+
+async function waNotify(text) {
+  const targets = new Set();
+  if (waChatId) targets.add(waChatId);
+  for (const id of ADMINS) targets.add(id);
+  for (const t of targets) {
+    try {
+      await send(t, text);
+    } catch (e) {}
+  }
+}
+
+async function waDropSocket() {
+  const s = waSock;
+  waSock = null;
+  if (!s) return;
+  try { s.ev.removeAllListeners('connection.update'); } catch (e) {}
+  try { s.ev.removeAllListeners('messages.upsert'); } catch (e) {}
+  try { s.ev.removeAllListeners('creds.update'); } catch (e) {}
+  try { await s.disconnect(); } catch (e) {}
+  try { await s.destroy?.(); } catch (e) {}
+}
+
+function waOwnNumber() {
+  const own = waSock?.user?.id ? String(waSock.user.id) : waNumber;
+  return own.split(':')[0].split('@')[0];
+}
+
+function waIsSelfChat(jid) {
+  const own = waOwnNumber();
+  if (!own) return false;
+  const num = String(jid || '').split('@')[0].split(':')[0];
+  return num === own;
+}
+
+function waRememberSent(id) {
+  waKeep(waSentIds, id, 500);
+}
+
+function waMediaOf(message) {
+  const m = message || {};
+  if (m.imageMessage) return { kind: 'image', node: m.imageMessage };
+  if (m.videoMessage) return { kind: 'video', node: m.videoMessage };
+  if (m.ptvMessage) return { kind: 'video', node: m.ptvMessage };
+  if (m.audioMessage) return { kind: 'audio', node: m.audioMessage };
+  if (m.documentMessage) return { kind: 'document', node: m.documentMessage };
+  return null;
+}
+
+// Buka bungkus pesan sekali lihat (viewOnceMessage / viewOnceMessageV2 / V2Extension).
+function waUnwrapViewOnce(message) {
+  let cur = message;
+  let viewOnce = false;
+  const wrappers = [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension',
+    'documentWithCaptionMessage',
+    'deviceSentMessage',
+  ];
+  for (let i = 0; i < 6; i++) {
+    if (!cur || typeof cur !== 'object') break;
+    let found = '';
+    for (const k of wrappers) {
+      if (cur[k] && typeof cur[k] === 'object' && cur[k].message) {
+        found = k;
+        break;
+      }
+    }
+    if (!found) break;
+    if (found.startsWith('viewOnce')) viewOnce = true;
+    cur = cur[found].message;
+  }
+  const media = waMediaOf(cur);
+  if (media && media.node && media.node.viewOnce) viewOnce = true;
+  return { inner: cur, viewOnce, media };
+}
+
+function waMessageText(m) {
+  const msg = m.message || {};
+  return (
+    msg.conversation ||
+    msg.extendedTextMessage?.text ||
+    msg.imageMessage?.caption ||
+    msg.videoMessage?.caption ||
+    ''
+  );
+}
+
+function waQuotedOf(m) {
+  const msg = m.message || {};
+  const ctx =
+    msg.extendedTextMessage?.contextInfo ||
+    msg.imageMessage?.contextInfo ||
+    msg.videoMessage?.contextInfo ||
+    msg.contextInfo;
+  if (!ctx || !ctx.quotedMessage) return null;
+  return { quotedMessage: ctx.quotedMessage, stanzaId: String(ctx.stanzaId || '') };
+}
+
+function waCacheViewOnce(jid, key, inner) {
+  const list = waViewOnceByJid.get(jid) || [];
+  list.push({ key, inner });
+  while (list.length > 15) list.shift();
+  waViewOnceByJid.set(jid, list);
+}
+
+function waFindCached(jid, id) {
+  const list = waViewOnceByJid.get(jid) || [];
+  if (id) {
+    const hit = list.find((x) => String(x.key?.id || '') === id);
+    if (hit) return hit;
+  }
+  return list.length ? list[list.length - 1] : null;
+}
+
+async function waReact(sock, jid, key, emoji) {
+  try {
+    await sock.sendMessage(jid, { react: { text: emoji, key } });
+  } catch (e) {}
+}
+
+async function waDownloadMedia(sock, item) {
+  const baileys = await import('@whiskeysockets/baileys');
+  const downloadMediaMessage = baileys.downloadMediaMessage || baileys.default?.downloadMediaMessage;
+  if (!downloadMediaMessage) throw new Error('library WhatsApp tidak mendukung download');
+  const target = { key: item.key || {}, message: item.inner };
+  return await downloadMediaMessage(target, 'buffer', {}, {
+    logger: waLogger(),
+    reuploadRequest: sock.updateMediaMessage,
+  });
+}
+
+function waBuildMediaContent(media, buffer) {
+  const node = media.node || {};
+  const caption = node.caption || '';
+  if (media.kind === 'image') return { image: buffer, caption };
+  if (media.kind === 'video') return { video: buffer, caption, mimetype: node.mimetype || 'video/mp4' };
+  if (media.kind === 'audio') {
+    return { audio: buffer, mimetype: node.mimetype || 'audio/ogg; codecs=opus', ptt: !!node.ptt };
+  }
+  if (media.kind === 'document') {
+    return {
+      document: buffer,
+      mimetype: node.mimetype || 'application/octet-stream',
+      fileName: node.fileName || 'file',
+      caption,
+    };
+  }
+  return { image: buffer, caption };
+}
+
+// Kirim ulang pesan sekali lihat sebagai pesan biasa. React 🧐 dulu, ✅ setelah terkirim.
+async function waSendBackViewOnce(sock, jid, item, reactKey, quotedMsg) {
+  const media = waMediaOf(item.inner);
+  if (!media) throw new Error('media tidak ditemukan');
+  if (reactKey) await waReact(sock, jid, reactKey, '🧐');
+  let buffer;
+  try {
+    buffer = await waDownloadMedia(sock, item);
+  } catch (e) {
+    await new Promise((r) => setTimeout(r, 1500));
+    buffer = await waDownloadMedia(sock, item);
+  }
+  if (!buffer || !buffer.length) throw new Error('media kosong');
+  const content = waBuildMediaContent(media, buffer);
+  const sent = await sock.sendMessage(jid, content, quotedMsg ? { quoted: quotedMsg } : undefined);
+  waRememberSent(sent?.key?.id);
+  if (reactKey) await waReact(sock, jid, reactKey, '✅');
+  return sent;
+}
+
+async function waHandleRvo(sock, jid, m, text) {
+  const lower = String(text || '').trim().toLowerCase();
+  if (lower === '.menu' || lower === '.help') {
+    const sent = await sock.sendMessage(
+      jid,
+      {
+        text:
+          'MENU\n\n' +
+          '.rvo — buka pesan sekali lihat (foto/video/audio)\n\n' +
+          'Cara pakai:\n' +
+          '1. Kirim pesan sekali lihat ke chat ini, atau balas pesan sekali lihat dengan .rvo.\n' +
+          '2. Bot kirim ulang gambarnya dan kasih ✅.',
+      },
+      { quoted: m },
+    );
+    waRememberSent(sent?.key?.id);
+    return;
+  }
+
+  try {
+    await waReact(sock, jid, m.key, '🧐');
+  } catch (e) {}
+  try {
+    let target = null;
+    const quoted = waQuotedOf(m);
+    if (quoted) {
+      const uq = waUnwrapViewOnce(quoted.quotedMessage);
+      if (uq.media) {
+        target = {
+          key: { remoteJid: jid, id: quoted.stanzaId || m.key?.id, participant: m.key?.participant },
+          inner: uq.inner,
+        };
+      }
+      if (!target && quoted.stanzaId) target = waFindCached(jid, quoted.stanzaId);
+    }
+    if (!target) target = waFindCached(jid, '');
+    if (!target) {
+      const sent = await sock.sendMessage(
+        jid,
+        { text: 'Belum ada pesan sekali lihat. Kirim dulu pesan sekali lihatnya, lalu balas dengan .rvo.' },
+        { quoted: m },
+      );
+      waRememberSent(sent?.key?.id);
+      return;
+    }
+    await waSendBackViewOnce(sock, jid, target, m.key, m);
+    console.log('WA rvo terkirim:', m.key?.id);
+  } catch (e) {
+    console.log('WA rvo gagal:', e.message);
+    await waReact(sock, jid, m.key, '❌');
+    const sent = await sock
+      .sendMessage(jid, { text: `Gagal buka pesan sekali lihat: ${e.message}` }, { quoted: m })
+      .catch(() => null);
+    waRememberSent(sent?.key?.id);
+  }
+}
+
+async function onWaMessages(ev) {
+  try {
+    if (!ev || ev.type !== 'notify' || !Array.isArray(ev.messages)) return;
+    for (const m of ev.messages) {
+      if (!m || !m.message) continue;
+      const jid = String(m.key?.remoteJid || '');
+      if (!jid || jid === 'status@broadcast') continue;
+      const fromMe = !!m.key?.fromMe;
+      const msgId = String(m.key?.id || '');
+      // Pesan dari nomor sendiri: hanya diproses di chat "Pesan ke diri sendiri",
+      // dan abaikan balasan yang dikirim bot sendiri supaya tidak berulang.
+      if (fromMe && (!waIsSelfChat(jid) || waSentIds.has(msgId))) continue;
+      if (waSeenIds.has(msgId)) continue;
+      waKeep(waSeenIds, msgId);
+      const sock = waSock;
+      if (!sock) continue;
+
+      const unwrapped = waUnwrapViewOnce(m.message);
+      if (unwrapped.viewOnce && unwrapped.media) {
+        waCacheViewOnce(jid, m.key, unwrapped.inner);
+        const directChat = jid.endsWith('@s.whatsapp.net') || waIsSelfChat(jid);
+        if (directChat) {
+          // Balas semua pesan sekali lihat yang masuk ke chat bot / chat diri sendiri.
+          waSendBackViewOnce(sock, jid, { key: m.key, inner: unwrapped.inner }, m.key, m)
+            .then(() => console.log('WA rvo otomatis terkirim:', msgId))
+            .catch((e) => console.log('WA rvo otomatis gagal:', e.message));
+        }
+        continue;
+      }
+
+      const text = waMessageText(m);
+      if (!text) continue;
+      const lower = String(text).trim().toLowerCase();
+      if (lower === '.menu' || lower === '.help' || lower === '.rvo' || lower.startsWith('.rvo ')) {
+        await waHandleRvo(sock, jid, m, text);
+        continue;
+      }
+      if (fromMe) continue;
+      const from = jid.split('@')[0].split(':')[0];
+      const name = m.pushName ? `${m.pushName} ` : '';
+      if (!waChatId) continue;
+      await send(
+        waChatId,
+        `📩 WA dari ${name}(+${from}):\n\n${String(text).slice(0, 3500)}\n\nBalas: /wa ${from} <pesan>`,
+      ).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+async function waOpen({ pairNumber = '' } = {}) {
+  let baileys;
+  try {
+    baileys = await import('@whiskeysockets/baileys');
+  } catch (e) {
+    throw new Error('library WhatsApp belum terpasang (jalankan npm install di folder bot)');
+  }
+  const makeWASocket = baileys.default;
+  const { useMultiFileAuthState, Browsers, DisconnectReason, makeCacheableSignalKeyStore } = baileys;
+
+  await waDropSocket();
+  fs.mkdirSync(WA_AUTH_DIR, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(WA_AUTH_DIR);
+  const logger = waLogger();
+  const sock = makeWASocket({
+    auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
+    logger,
+    browser: Browsers.ubuntu('Chrome'),
+    autoConnect: false,
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+  });
+  waSock = sock;
+  waStatus = 'menyambung';
+
+  let requested = false;
+  let resolveCode, rejectCode;
+  const codePromise = pairNumber
+    ? new Promise((res, rej) => { resolveCode = res; rejectCode = rej; })
+    : null;
+
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('connection.update', async (u) => {
+    try {
+      if (u.qr && pairNumber && !requested && !state.creds.registered) {
+        requested = true;
+        try {
+          const code = await sock.requestPairingCode(pairNumber);
+          if (resolveCode) resolveCode(code);
+        } catch (e) {
+          if (rejectCode) rejectCode(e);
+        }
+      }
+      if (u.connection === 'open') {
+        waStatus = 'tersambung';
+        const id = String(sock.user?.id || '');
+        const num = id.split(':')[0].split('@')[0];
+        if (num) {
+          waNumber = num;
+          waSaveState();
+        }
+        await waNotify(`✅ WhatsApp tersambung${num ? ` (+${num})` : ''}. Menu WA: .rvo`);
+      }
+      if (u.connection === 'close') {
+        const sc = u.lastDisconnect?.error?.output?.statusCode;
+        if (sc === DisconnectReason?.loggedOut) {
+          waStatus = 'keluar';
+          waClearAuth();
+          await waNotify('⚠️ WhatsApp keluar/terputus. Tautkan lagi dengan /pair <nomor>.');
+        } else {
+          waStatus = 'menyambung ulang';
+        }
+      }
+    } catch (e) {}
+  });
+
+  sock.ev.on('messages.upsert', onWaMessages);
+
+  const conn = sock.connect().catch((e) => {
+    if (rejectCode) rejectCode(e);
+  });
+
+  if (!codePromise) {
+    await conn;
+    return null;
+  }
+  const timeout = new Promise((_, rej) =>
+    setTimeout(() => rej(new Error('WhatsApp tidak memberi kode (timeout). Coba /pair lagi.')), 45000),
+  );
+  await conn;
+  return await Promise.race([codePromise, timeout]);
+}
+
+async function waPair(chatId, number) {
+  if (waBusy) throw new Error('Masih ada permintaan pairing yang jalan. Tunggu sebentar lalu coba lagi.');
+  if (waIsRegistered()) {
+    throw new Error('WhatsApp sudah tertaut. Pakai /waoff dulu kalau mau ganti nomor.');
+  }
+  waBusy = true;
+  try {
+    waChatId = chatId;
+    waSaveState();
+    waClearAuth();
+    return await waOpen({ pairNumber: number });
+  } finally {
+    waBusy = false;
+  }
+}
+
+async function waSend(number, message) {
+  if (!waSock || waStatus !== 'tersambung') {
+    throw new Error('WhatsApp belum tersambung. Tautkan dulu dengan /pair <nomor>.');
+  }
+  let exists = true;
+  try {
+    const res = await waSock.onWhatsApp(number);
+    if (Array.isArray(res)) exists = res.some((r) => r && r.exists !== false);
+  } catch (e) {}
+  if (!exists) throw new Error(`Nomor +${number} tidak terdaftar di WhatsApp.`);
+  await waSock.sendMessage(`${number}@s.whatsapp.net`, { text: message });
+}
+
+async function waOff() {
+  const s = waSock;
+  await waDropSocket();
+  try {
+    await s?.logout?.();
+  } catch (e) {}
+  waClearAuth();
+  waStatus = 'mati';
+  waNumber = '';
+  waSaveState();
+}
+
+async function waResume() {
+  waLoadState();
+  if (!waIsRegistered()) return;
+  try {
+    await waOpen();
+  } catch (e) {
+    console.log('WhatsApp gagal disambungkan ulang:', e.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Update dispatcher
 // ---------------------------------------------------------------------------
 
@@ -2112,6 +2655,7 @@ async function main() {
   startWebServer();
   const me = await tg('getMe');
   console.log(`Bot jalan sebagai @${me.username}. Polling dimulai...`);
+  waResume().catch((e) => console.log('WhatsApp resume:', e.message));
 
   let offset = 0;
   while (true) {
