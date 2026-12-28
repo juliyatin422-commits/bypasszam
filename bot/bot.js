@@ -2439,6 +2439,13 @@ async function waOpen({ pairNumber = '' } = {}) {
           await waNotify('⚠️ WhatsApp keluar/terputus. Tautkan lagi dengan /pair <nomor>.');
         } else {
           waStatus = 'menyambung ulang';
+          if (waSock === sock && waIsRegistered() && !pairNumber) {
+            setTimeout(() => {
+              if (waSock === sock) {
+                waOpen().catch((e) => console.log('WhatsApp gagal menyambung ulang:', e.message));
+              }
+            }, 3000);
+          }
         }
       }
     } catch (e) {}
@@ -2454,11 +2461,22 @@ async function waOpen({ pairNumber = '' } = {}) {
     await conn;
     return null;
   }
-  const timeout = new Promise((_, rej) =>
-    setTimeout(() => rej(new Error('WhatsApp tidak memberi kode (timeout). Coba /pair lagi.')), 45000),
-  );
-  await conn;
-  return await Promise.race([codePromise, timeout]);
+  // Jangan tunggu koneksi terbuka dulu: kode pairing datang saat QR pertama muncul.
+  let timer;
+  const timeout = new Promise((_, rej) => {
+    timer = setTimeout(
+      () => rej(new Error('WhatsApp tidak memberi kode (timeout). Coba /pair lagi.')),
+      60000,
+    );
+  });
+  try {
+    return await Promise.race([codePromise, timeout]);
+  } finally {
+    clearTimeout(timer);
+    codePromise.catch(() => {});
+    timeout.catch(() => {});
+    conn.catch(() => {});
+  }
 }
 
 async function waPair(chatId, number) {

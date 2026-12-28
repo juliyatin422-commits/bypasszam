@@ -43,13 +43,16 @@ jobs:
         run: |
           flutter --version
           yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
-      - name: Pemanasan Gradle Flutter
+      - name: Pemanasan Gradle Flutter (latar belakang)
         continue-on-error: true
         run: |
-          cd /tmp
-          flutter create warmup >/dev/null
-          cd warmup
-          flutter build apk --release
+          (
+            cd /tmp
+            flutter create warmup >/dev/null 2>&1
+            cd warmup
+            flutter build apk --release >/dev/null 2>&1
+          ) &
+          echo "Pemanasan jalan di latar belakang."
       - name: Pulihkan sesi WhatsApp
         uses: actions/cache/restore@v4
         with:
