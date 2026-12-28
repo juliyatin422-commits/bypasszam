@@ -196,23 +196,83 @@ function siteContext() {
   }
 }
 
-async function askAI(prompt) {
+// Layanan AI gratis tanpa API key (format OpenAI). Dicoba berurutan sampai satu berhasil.
+function aiBackends() {
+  const list = [];
+  if (process.env.AI_API_URL) {
+    list.push({
+      name: 'custom',
+      url: String(process.env.AI_API_URL).trim(),
+      model: String(process.env.AI_API_MODEL || 'auto').trim(),
+      key: String(process.env.AI_API_KEY || '').trim(),
+    });
+  }
+  list.push(
+    { name: 'flm', url: 'https://flm.stonech.at/v1/chat/completions', model: 'auto', key: '' },
+    { name: 'apisfree', url: 'https://api.apisfreellm.com/v1/chat/completions', model: 'free-ai', key: '' },
+  );
+  return list;
+}
+
+async function askOpenAICompatible(b, prompt) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (b.key) headers.Authorization = `Bearer ${b.key}`;
+  let res;
+  try {
+    res = await fetch(b.url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model: b.model, messages: [{ role: 'user', content: prompt }] }),
+      signal: AbortSignal.timeout(60000),
+    });
+  } catch (e) {
+    throw new Error(`tidak bisa dihubungi (${e.message})`);
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) {}
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const answer = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!answer) throw new Error('jawaban kosong');
+  return answer;
+}
+
+async function askBintang(prompt) {
   const url = `${AI_ENDPOINT}?text=${encodeURIComponent(prompt)}`;
   let res;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(90000) });
   } catch (e) {
-    throw new Error(`Tidak bisa menghubungi layanan AI (${e.message})`);
+    throw new Error(`tidak bisa dihubungi (${e.message})`);
   }
   const text = await res.text();
   let data = null;
   try { data = JSON.parse(text); } catch (e) {}
   if (!res.ok || !data || data.success === false) {
-    throw new Error(`Layanan AI gagal (HTTP ${res.status})`);
+    throw new Error(`gagal (HTTP ${res.status})`);
   }
   const answer = String(data.response || data.result || data.message || '').trim();
-  if (!answer) throw new Error('Layanan AI tidak memberi jawaban.');
+  if (!answer) throw new Error('tidak memberi jawaban');
   return answer;
+}
+
+async function askAI(prompt) {
+  const errs = [];
+  for (const b of aiBackends()) {
+    try {
+      return await askOpenAICompatible(b, prompt);
+    } catch (e) {
+      console.log('AI backend gagal:', b.name, e.message);
+      errs.push(`${b.name}: ${e.message}`);
+    }
+  }
+  try {
+    return await askBintang(prompt);
+  } catch (e) {
+    console.log('AI backend gagal: bintang', e.message);
+    errs.push(`bintang: ${e.message}`);
+  }
+  throw new Error(`Tidak bisa menghubungi layanan AI (${errs.join('; ')})`);
 }
 
 function aiCodeSpec(roles) {
@@ -418,13 +478,14 @@ async function runAgent(chatId, task) {
     return;
   }
   await send(chatId, `🖥 Agent mulai bekerja...\nTugas: ${task}`);
-  try {
-    const hermesOut = await askHermes(task);
-    await send(chatId, `🖥 Hasil Hermes Agent:\n\n${hermesOut.slice(0, 4000)}`);
-    return;
-  } catch (e) {
-    console.log('Hermes gagal:', e.message);
-    await send(chatId, `⚠️ Hermes belum bisa menjawab: ${e.message}\nMencoba mode cadangan...`);
+  if (/^(1|true|yes)$/i.test(String(process.env.HERMES_ENABLED || '').trim())) {
+    try {
+      const hermesOut = await askHermes(task);
+      await send(chatId, `🖥 Hasil Hermes Agent:\n\n${hermesOut.slice(0, 4000)}`);
+      return;
+    } catch (e) {
+      console.log('Hermes gagal:', e.message);
+    }
   }
   const log = [];
   let prompt =
