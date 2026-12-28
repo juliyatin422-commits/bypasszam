@@ -904,7 +904,7 @@ function hostMenu() {
       'Buat panel gratis (Silly Development, 256 MB RAM, 1 GB disk):\n' +
       '/panel <nama> [nodejs|python|bun|lua]\n\n' +
       'Buat VPS (LiteVPS, saldo prabayar):\n' +
-      '/vps <nama> [paket]\n\n' +
+      '/vps <nama> [paket] [template]\n\n' +
       'Atur kunci (khusus admin):\n' +
       '/setpanel <API key Silly Development>\n' +
       '/setvps <access token LiteVPS>\n\n' +
@@ -1487,7 +1487,7 @@ async function handleCommand(chatId, text, firstName) {
         '/waoff — putuskan WhatsApp\n\n' +
         '🖥 PANEL & VPS\n' +
         '/panel <nama> [nodejs|python|bun|lua] — buat panel Pterodactyl gratis\n' +
-        '/vps <nama> [paket] — buat VPS\n' +
+        '/vps <nama> [paket] [template] — buat VPS\n' +
         '/setpanel <api key> — simpan API key Silly Development\n' +
         '/setvps <token> — simpan access token LiteVPS\n\n' +
         '/batal — batalkan proses\n' +
@@ -1614,7 +1614,7 @@ async function handleCommand(chatId, text, firstName) {
     const cfg = hostCfgLoad();
     cfg.liteToken = token;
     hostCfgSave();
-    await send(chatId, '✅ Token VPS tersimpan. Buat VPS: /vps <nama> [paket]');
+    await send(chatId, '✅ Token VPS tersimpan. Buat VPS: /vps <nama> [paket] [template]');
     return;
   }
 
@@ -2170,6 +2170,9 @@ function hostErrText(data, status) {
       if (typeof v === 'string' && v) parts.push(v);
       else if (v && typeof v === 'object' && typeof v.message === 'string') parts.push(v.message);
     }
+    if (typeof data.balance === 'number') {
+      parts.push(`saldo $${Number(data.balance).toFixed(2)}` + (typeof data.required === 'number' ? `, butuh $${Number(data.required).toFixed(2)}` : ''));
+    }
   }
   const text = [...new Set(parts.filter(Boolean))].join(' — ');
   return text || `HTTP ${status}`;
@@ -2228,12 +2231,37 @@ async function hostCreatePanel(name, runtime) {
   );
 }
 
-async function hostCreateVps(name, planName) {
+async function hostCreateVps(name, planArg) {
   const token = hostCfgLoad().liteToken;
   if (!token) throw new Error('Token VPS belum diatur. Admin: /setvps <access token LiteVPS>');
   const pricing = await hostHttp(`${LITE_BASE}/pricing`);
   const plans = (pricing?.plans || []).filter((p) => p && p.active !== false);
   if (!plans.length) throw new Error('Daftar paket VPS kosong.');
+  const tplRaw = await hostHttp(`${LITE_BASE}/templates`, { token });
+  const templates = (Array.isArray(tplRaw) ? tplRaw : tplRaw?.templates || tplRaw?.data || []) || [];
+  if (!templates.length) throw new Error('Daftar template VPS kosong.');
+
+  let planName = String(planArg || '').trim();
+  let template = null;
+  const words = planName.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const lastQ = words[words.length - 1].toLowerCase();
+    const t = templates.find((t) => String(t.slug || '').toLowerCase() === lastQ);
+    if (t) {
+      template = t;
+      planName = words.slice(0, -1).join(' ');
+    }
+  }
+  if (!template && planName) {
+    const q = planName.toLowerCase();
+    const t = templates.find((t) => String(t.slug || '').toLowerCase() === q);
+    if (t) {
+      template = t;
+      planName = '';
+    }
+  }
+  if (!template) template = templates[0];
+
   let plan = null;
   if (planName) {
     const q = planName.toLowerCase();
@@ -2243,19 +2271,23 @@ async function hostCreateVps(name, planName) {
       plans.find((p) => String(p.id) === planName) ||
       null;
     if (!plan) throw new Error(`Paket "${planName}" tidak ada. Paket: ${plans.map((p) => p.name).join(', ')}`);
-  } else {
+  } else if (template.plan_id) {
+    plan = plans.find((p) => String(p.id) === String(template.plan_id)) || null;
+  }
+  if (!plan) {
     plan = plans
       .slice()
       .sort((a, b) => Number(a.price_hourly ?? a.price_monthly ?? 0) - Number(b.price_hourly ?? b.price_monthly ?? 0))[0];
   }
+  const body = { name, template: template.slug, plan_id: plan.id };
   const created = await hostHttp(`${LITE_BASE}/vps`, {
     method: 'POST',
     token,
-    body: { name, plan_id: plan.id },
+    body,
   });
   let vps = created?.vps || created?.data || created || {};
   const id = String(vps.id || vps.vps_id || '');
-  for (let i = 0; i < 6 && id; i++) {
+  for (let i = 0; i < 12 && id; i++) {
     const st = String(vps.state || '').toLowerCase();
     if (!['creating', 'pending', 'starting', 'provisioning'].includes(st)) break;
     await new Promise((r) => setTimeout(r, 5000));
@@ -2266,17 +2298,19 @@ async function hostCreateVps(name, planName) {
       break;
     }
   }
-  const ip = vps.ipv4 || vps.ip_address || vps.public_ipv4 || vps.public_ip || vps.ip || vps.main_ip || '';
+  const ip = vps.ip_address || vps.ipv4 || vps.public_ip || vps.ip || vps.main_ip || '';
   return (
     '🖥 VPS DIBUAT\n\n' +
-    `Nama  : ${vps.name || name}\n` +
-    `ID    : ${id || '-'}\n` +
-    `Paket : ${plan.name} (${plan.vcpu} vCPU, ${plan.memory_mb} MB RAM, ${plan.disk_gb} GB disk)\n` +
-    `State : ${vps.state || '-'}\n` +
-    (ip ? `IP    : ${ip}\n` : '') +
-    `Harga : $${plan.price_hourly ?? '-'}/jam\n\n` +
+    `Nama     : ${vps.name || name}\n` +
+    `ID       : ${id || '-'}\n` +
+    `Paket    : ${plan.name} (${plan.vcpu} vCPU, ${plan.memory_mb} MB RAM, ${plan.disk_gb} GB disk)\n` +
+    `Template : ${template.slug || template.name || '-'}\n` +
+    `State    : ${vps.state || '-'}\n` +
+    (ip ? `IP       : ${ip}\n` : '') +
+    (vps.domain_name ? `Domain   : ${vps.domain_name}\n` : '') +
+    `Harga    : $${plan.price_hourly ?? '-'}/jam\n\n` +
     'Kelola di https://litevps.dev\n' +
-    'Catatan: saldo prabayar LiteVPS terpotong per menit. Cek saldo sebelum membuat VPS.'
+    'Catatan: saldo prabayar LiteVPS terpotong per menit. Minimal saldo $1 untuk membuat VPS.'
   );
 }
 
