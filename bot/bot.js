@@ -346,6 +346,7 @@ function aiCodeSpec(roles) {
 }
 
 async function executeAiCode(chatId, raw, roles) {
+  if (!ADMINS.has(chatId)) throw new Error('Akses admin diperlukan.');
   const rawText = String(raw || '').trim();
   if (!rawText) throw new Error('Format kode dari AI kosong.');
 
@@ -409,6 +410,11 @@ async function executeAiCode(chatId, raw, roles) {
 }
 
 async function handleAiChat(chatId, st, text) {
+  if (!ADMINS.has(chatId)) {
+    clearPending(chatId);
+    await send(chatId, '🔒 Akses admin diperlukan.\nKetik: /login <password>');
+    return;
+  }
   await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   const history = Array.isArray(st.data.history) ? st.data.history : [];
   const histText = history
@@ -1444,8 +1450,8 @@ async function handleCommand(chatId, text, firstName) {
         '📖 BANTUAN\n\n' +
           '/start — buka menu + banner\n' +
           '/help — bantuan\n' +
-          '/ai <pertanyaan> — tanya AI tentang website\n' +
           '/login <password> — masuk sebagai admin\n\n' +
+          'Perintah AI dan menu admin hanya untuk admin yang sudah login.\n\n' +
           'Redeem kode dan akun dilakukan di bypasszam.web.id.',
       );
       return;
@@ -1556,6 +1562,7 @@ async function handleCommand(chatId, text, firstName) {
   }
 
   if (cmd === '/ai' || cmd === '/menuai') {
+    if (!(await requireAdmin(chatId))) return;
     const question = args.join(' ').trim();
     if (!question) {
       const m = aiMenu();
@@ -1987,6 +1994,7 @@ async function handleCallback(cb) {
   }
 
   if (data === 'ai:chat') {
+    if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
     await answerCb(cb.id);
     setPending(chatId, 'ai', 'chat', { history: [] });
     await send(chatId, '🤖 Mode AI aktif. Kirim pertanyaan tentang bypasszam.web.id. Ketik /batal untuk keluar.');
@@ -2834,6 +2842,11 @@ async function handleUpdate(update) {
       const st = PENDING.get(chatId);
       if (st) {
         if (st.kind === 'ai') {
+          if (!ADMINS.has(chatId)) {
+            clearPending(chatId);
+            await send(chatId, '🔒 Akses admin diperlukan. Ketik: /login <password>');
+            return;
+          }
           await handleAiChat(chatId, st, text);
           return;
         }
