@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="guard.js?v=1"></script>
   <title>Konfigurasi API — bypasszamz</title>
   <meta name="robots" content="noindex, nofollow" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -201,6 +202,27 @@
   <div class="ambient-bg"></div>
   <div class="grid-overlay"></div>
 
+  <section id="adminGate" class="relative z-20 max-w-md mx-auto px-4 mt-10 fade-in">
+    <div class="glass rounded-3xl p-6 sm:p-8">
+      <div class="text-center mb-6">
+        <div class="w-14 h-14 mx-auto rounded-full bg-white/10 border border-white/20 flex items-center justify-center mb-4">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-xl font-semibold text-white">Masuk Admin</h1>
+        <p class="text-xs text-white/55 mt-1">Panel konfigurasi hanya untuk admin. Masukkan password admin website.</p>
+      </div>
+      <form id="adminGateForm" class="space-y-4">
+        <input id="adminGatePassword" type="password" required autocomplete="current-password" placeholder="Password admin..." class="glass-input w-full h-11 px-4 rounded-xl text-sm text-white placeholder:text-white/30" />
+        <button id="adminGateBtn" type="submit" class="btn-white w-full h-11 rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Buka Panel</span>
+        </button>
+        <div id="adminGateError" class="hidden text-xs text-white bg-red-500/20 border border-red-300/40 rounded-xl px-3.5 py-2.5"></div>
+      </form>
+    </div>
+  </section>
+
+  <div id="adminApp" class="hidden">
   <header class="sticky top-0 z-30 border-b border-white/10 bg-black/50 backdrop-blur-xl">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <a href="/" class="flex items-center gap-2.5 text-white hover:opacity-85 transition">
@@ -225,7 +247,7 @@
         Konfigurasi API Key
       </h1>
       <p class="mt-2 text-sm text-white/55 leading-relaxed">
-        Tempel API key baru lalu klik <span class="text-white/90 font-medium">Simpan Global</span> agar langsung aktif untuk semua pengunjung <span class="font-mono text-white/80">bypasszam.web.id</span> tanpa perlu upload ulang ke GitHub.
+        Panel ini dilindungi password admin. API key sekarang dipakai lewat proxy server (rahasia di Cloudflare Worker), jadi tidak lagi disimpan di <span class="font-mono text-white/80">config.json</span> publik.
       </p>
     </div>
 
@@ -265,7 +287,7 @@
           type="text"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Kosongkan jika langsung ke server API"
+          placeholder="URL worker, contoh: https://bypasszam-proxy.workers.dev"
           class="glass-input w-full h-12 px-4 rounded-2xl text-sm font-mono text-white placeholder:text-white/30"
         />
       </div>
@@ -393,6 +415,7 @@
       </div>
     </div>
   </main>
+  </div>
 
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full glass border border-white/20 text-xs font-medium text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2">
     <i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>
@@ -427,6 +450,80 @@
     const jsonPreview = document.getElementById('jsonPreview');
     const toast = document.getElementById('toast');
     const toastText = document.getElementById('toastText');
+
+    const GATE_SESSION_KEY = 'bypasszamz_admin_zam_v1';
+    const SB_DEFAULT_URL = 'https://vwbbhxuyleesjtpezxet.supabase.co';
+    const SB_DEFAULT_KEY = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+    let adminPass = '';
+    let adminReady = false;
+
+    async function sbGateRpc(name, body) {
+      let url = SB_DEFAULT_URL, key = SB_DEFAULT_KEY;
+      try {
+        const r = await fetch('/config.json', { cache: 'no-store' });
+        if (r.ok) {
+          const c = await r.json();
+          if (c.supabaseUrl) url = cleanSupabaseUrl(c.supabaseUrl);
+          if (c.supabaseAnonKey || c.supabaseKey) key = String(c.supabaseAnonKey || c.supabaseKey).trim();
+        }
+      } catch (e) {}
+      const res = await fetch(`${url}/rest/v1/rpc/${name}`, {
+        method: 'POST',
+        headers: supabaseHeaders(key, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body || {})
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+      if (!res.ok) {
+        const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    function openAdminApp() {
+      const gate = document.getElementById('adminGate');
+      const app = document.getElementById('adminApp');
+      if (gate) gate.classList.add('hidden');
+      if (app) app.classList.remove('hidden');
+      if (adminReady) return;
+      adminReady = true;
+      initKey().then(() => setTimeout(loadShopItemsAdmin, 300));
+    }
+
+    document.getElementById('adminGateForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('adminGateError');
+      const btn = document.getElementById('adminGateBtn');
+      const pw = document.getElementById('adminGatePassword').value;
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      try {
+        const ok = await sbGateRpc('verify_redem_admin', { p_password: pw });
+        if (!ok) throw new Error('Password admin salah.');
+        adminPass = pw;
+        try { sessionStorage.setItem(GATE_SESSION_KEY, pw); } catch (e) {}
+        openAdminApp();
+      } catch (err) {
+        errEl.textContent = err && err.message ? err.message : 'Gagal masuk.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    (async function bootAdminGate() {
+      let saved = '';
+      try { saved = sessionStorage.getItem(GATE_SESSION_KEY) || ''; } catch (e) {}
+      if (saved) {
+        try {
+          const ok = await sbGateRpc('verify_redem_admin', { p_password: saved });
+          if (ok) { adminPass = saved; openAdminApp(); return; }
+        } catch (e) {}
+        try { sessionStorage.removeItem(GATE_SESSION_KEY); } catch (e) {}
+      }
+    })();
 
     let toastTimer = null;
 
@@ -489,7 +586,6 @@
         const res = await fetch('/config.json', { cache: 'no-store' });
         if (res.ok) {
           const cfg = await res.json();
-          if (cfg.apiKey && cfg.apiKey.trim()) { currentKey = cfg.apiKey.trim(); source = 'config.json'; }
           if (cfg.proxyUrl) currentProxy = cfg.proxyUrl.trim();
           if (cfg.supabaseUrl) sbUrl = cleanSupabaseUrl(cfg.supabaseUrl);
           if (cfg.supabaseAnonKey) sbKey = cfg.supabaseAnonKey.trim();
@@ -501,22 +597,18 @@
         if (!sbKey) sbKey = (localStorage.getItem(ADMIN_SB_KEY_KEY) || '').trim();
       } catch (e) {}
 
-      // Pull active global config from Supabase
-      if (sbUrl && sbKey) {
+      // Ambil konfigurasi lewat RPC admin (tabel app_config tidak lagi terbuka untuk publik)
+      if (adminPass) {
         try {
-          const res = await fetch(`${sbUrl}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`, {
-            headers: supabaseHeaders(sbKey),
-            cache: 'no-store'
-          });
-          if (res.ok) {
-            const rows = await res.json();
-            if (Array.isArray(rows) && rows.length > 0 && rows[0].api_key) {
-              currentKey = String(rows[0].api_key).trim();
-              currentProxy = String(rows[0].proxy_url || '').trim();
-              source = 'Global (Supabase)';
-            }
+          const cfgRow = await sbGateRpc('admin_get_config', { p_password: adminPass });
+          if (cfgRow && cfgRow.ok !== false) {
+            currentKey = String(cfgRow.api_key || '').trim();
+            currentProxy = String(cfgRow.proxy_url || '').trim();
+            source = 'Global (server)';
           }
-        } catch (e) {}
+        } catch (e) {
+          showFeedback('Gagal memuat konfigurasi admin: ' + (e.message || e), true);
+        }
       }
 
       adminApiKey.value = currentKey;
@@ -533,47 +625,25 @@
         showFeedback('API key tidak boleh kosong.', true);
         return;
       }
-      if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) {
-        sbPanel.classList.remove('hidden');
-        sbChevron.style.transform = 'rotate(180deg)';
-        showFeedback('Isi Supabase Project URL dan Anon Key terlebih dahulu di bawah agar perubahan langsung aktif secara global.', true);
-        return;
-      }
-
       saveGlobalBtn.disabled = true;
       saveGlobalText.textContent = 'Menyimpan...';
 
       try {
-        const res = await fetch(`${cfg.supabaseUrl}/rest/v1/app_config?on_conflict=id`, {
-          method: 'POST',
-          headers: supabaseHeaders(cfg.supabaseAnonKey, {
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates,return=minimal'
-          }),
-          body: JSON.stringify({
-            id: 'global',
-            api_key: cfg.apiKey,
-            proxy_url: cfg.proxyUrl,
-            updated_at: new Date().toISOString()
-          })
+        const res = await sbGateRpc('admin_set_config', {
+          p_password: adminPass,
+          p_api_key: cfg.apiKey,
+          p_proxy_url: cfg.proxyUrl
         });
-
-        if (!res.ok) {
-          const errText = await res.text();
-          showFeedback(`Gagal menyimpan global (HTTP ${res.status}). Pastikan tabel app_config dan policy sudah dibuat di Supabase. ${errText ? 'Detail: ' + errText.slice(0, 120) : ''}`, true);
+        if (!res || res.ok === false) {
+          showFeedback('Gagal menyimpan konfigurasi global.', true);
           return;
         }
-
-        try {
-          localStorage.setItem(ADMIN_SB_URL_KEY, cfg.supabaseUrl);
-          localStorage.setItem(ADMIN_SB_KEY_KEY, cfg.supabaseAnonKey);
-        } catch (e) {}
-
-        keyStatusBadge.textContent = 'Sumber: Global (Supabase)';
-        showFeedback('Berhasil! API key baru sudah tersimpan secara global dan langsung aktif untuk semua pengunjung bypasszam.web.id.');
-        showToast('API key global diperbarui!');
+        keyStatusBadge.textContent = 'Sumber: Global (server)';
+        showFeedback('Berhasil! Konfigurasi global tersimpan. Jika belum, jalankan supabase-security.sql agar tabel app_config tertutup dari publik.');
+        showToast('Konfigurasi global diperbarui!');
       } catch (err) {
-        showFeedback('Gagal terhubung ke Supabase. Cek kembali URL dan koneksi internet Anda.', true);
+        const msg = String((err && err.message) || '');
+        showFeedback(/unauthorized/i.test(msg) ? 'Sesi admin habis. Muat ulang halaman lalu masuk lagi.' : ('Gagal menyimpan: ' + (msg || 'kesalahan tidak diketahui')), true);
       } finally {
         saveGlobalBtn.disabled = false;
         saveGlobalText.textContent = 'Simpan Global';
@@ -884,7 +954,6 @@
       });
     }
 
-    initKey().then(() => setTimeout(loadShopItemsAdmin, 300));
     if (window.lucide) window.lucide.createIcons();
 
   </script>

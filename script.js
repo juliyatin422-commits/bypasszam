@@ -649,10 +649,8 @@ function setupRedeemAndIntroListeners() {
 }
 /* ==================== END ROLE SYSTEM ==================== */
 
-const DEFAULT_API_KEY = 'zpi_9oncw7vpjs2fs756i4110u1kcd';
 const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
 const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
-let runtimeApiKey = DEFAULT_API_KEY;
 let runtimeProxyUrl = '';
 let runtimeSupabaseUrl = 'https://vwbbhxuyleesjtpezxet.supabase.co';
 let runtimeSupabaseKey = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
@@ -667,9 +665,6 @@ async function loadRuntimeApiKey() {
     const res = await fetch('/config.json', { cache: 'no-store' });
     if (res.ok) {
       const cfg = await res.json();
-      if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
-        runtimeApiKey = cfg.apiKey.trim();
-      }
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
       }
@@ -694,36 +689,8 @@ async function loadRuntimeApiKey() {
     }
   } catch (e) {}
 
-  // 3) Pull GLOBAL API key & proxy from Supabase app_config table (overrides config.json for ALL visitors)
-  if (runtimeSupabaseUrl && runtimeSupabaseKey) {
-    try {
-      const endpoint = `${runtimeSupabaseUrl}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`;
-      const res = await fetch(endpoint, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: supabaseHeaders(runtimeSupabaseKey)
-      });
-      if (res.ok) {
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          if (rows[0].api_key && String(rows[0].api_key).trim()) {
-            runtimeApiKey = String(rows[0].api_key).trim();
-          }
-          if (typeof rows[0].proxy_url === 'string') {
-            runtimeProxyUrl = rows[0].proxy_url.trim().replace(/\/+$/, '');
-          }
-          return;
-        }
-      }
-    } catch (e) {}
-  }
-
-  // 4) Fallback to local browser override if Supabase is not configured or empty
+  // 3) Fallback proxy dari browser (API key TIDAK lagi disimpan di browser/situs)
   try {
-    const localKey = localStorage.getItem(ADMIN_CONFIG_KEY);
-    if (localKey && localKey.trim()) {
-      runtimeApiKey = localKey.trim();
-    }
     const localProxy = localStorage.getItem(ADMIN_PROXY_KEY);
     if (localProxy !== null && localProxy.trim()) {
       runtimeProxyUrl = localProxy.trim().replace(/\/+$/, '');
@@ -1541,12 +1508,9 @@ function getFromStaticDb(inputUrl) {
       if (tool.id === 'sub4unlock') {
         params.set('confirmUnlock', confirmUnlockToggle.checked ? 'true' : 'false');
       }
-      if (runtimeProxyUrl) {
-        params.set('slug', tool.slug);
-        return `${runtimeProxyUrl}/?${params.toString()}`;
-      }
-      const base = `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve`;
-      return `${base}?${params.toString()}`;
+      if (!runtimeProxyUrl) return '';
+      params.set('slug', tool.slug);
+      return `${runtimeProxyUrl}/?${params.toString()}`;
     }
 
     // Extract primary output value from JSON response
@@ -1757,8 +1721,11 @@ function getFromStaticDb(inputUrl) {
 
       const tool = state.detectedTool;
       const targetUrl = state.normalizedUrl;
-      const apiKey = runtimeApiKey;
       const apiUrl = buildApiUrl(tool, targetUrl);
+      if (!apiUrl) {
+        renderErrorResult(tool, 'Server proxy belum diatur. Hubungi admin untuk mengisi proxyUrl di config.json.');
+        return;
+      }
 
       state.loading = true;
       submitBypassBtn.disabled = true;
@@ -1771,10 +1738,8 @@ function getFromStaticDb(inputUrl) {
           submitBtnText.textContent = attempt === 1 ? 'Memproses...' : `Mencoba (${attempt}/${maxAttempts})...`;
 
           try {
-            const fetchHeaders = runtimeProxyUrl ? {} : { 'x-api-key': apiKey };
             const res = await fetch(apiUrl, {
-              method: 'GET',
-              headers: fetchHeaders
+              method: 'GET'
             });
 
             let payload = null;
