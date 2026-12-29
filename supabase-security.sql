@@ -225,6 +225,112 @@ grant execute on function public.admin_ban_ip(text, text, text, integer) to anon
 grant execute on function public.admin_unban_ip(text, text) to anon, authenticated;
 
 -- ============================================================
+-- 7. BAN BERDASARKAN USERNAME (catat IP user + ban/unban by username)
+-- ============================================================
+create table if not exists public.user_ips (
+  username text not null,
+  ip text not null,
+  updated_at timestamptz not null default now(),
+  primary key (username, ip)
+);
+
+alter table public.user_ips enable row level security;
+revoke all on table public.user_ips from anon, authenticated, public;
+
+create or replace function public.public_track_user(p_username text, p_ip text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_u text := lower(trim(coalesce(p_username, '')));
+  v_ip text := trim(coalesce(p_ip, ''));
+begin
+  if v_u = '' or length(v_u) > 64 then return jsonb_build_object('ok', false); end if;
+  if v_ip !~ '^[0-9a-fA-F:.]{3,45}$' then return jsonb_build_object('ok', false); end if;
+  insert into public.user_ips (username, ip, updated_at)
+  values (v_u, v_ip, now())
+  on conflict (username, ip) do update set updated_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_ban_user(p_password text, p_username text, p_reason text default 'manual', p_duration_minutes integer default 0)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_user text := lower(trim(coalesce(p_username, '')));
+  v_minutes integer := coalesce(p_duration_minutes, 0);
+  v_ips text[];
+begin
+  if not coalesce(public.verify_redem_admin(p_password), false) then
+    raise exception 'unauthorized';
+  end if;
+  if v_user = '' then
+    return jsonb_build_object('ok', false, 'error', 'Username kosong.');
+  end if;
+  select coalesce(array_agg(distinct ip), '{}')
+    into v_ips
+    from public.user_ips
+   where username = v_user;
+  if v_ips is null or array_length(v_ips, 1) is null then
+    return jsonb_build_object('ok', false, 'error', 'IP untuk username ini belum tercatat. Minta user buka website dulu.');
+  end if;
+  if v_minutes <= 0 then
+    insert into public.ip_bans (ip, reason, permanent, expires_at)
+    select ip, left(coalesce(p_reason, 'manual'), 200), true, null from unnest(v_ips) as ip
+    on conflict (ip) do update
+      set reason = excluded.reason,
+          permanent = true,
+          expires_at = null,
+          created_at = now();
+  else
+    insert into public.ip_bans (ip, reason, permanent, expires_at)
+    select ip, left(coalesce(p_reason, 'manual'), 200), false, now() + make_interval(mins => v_minutes) from unnest(v_ips) as ip
+    on conflict (ip) do update
+      set reason = excluded.reason,
+          permanent = false,
+          expires_at = excluded.expires_at,
+          created_at = now();
+  end if;
+  return jsonb_build_object('ok', true, 'username', v_user, 'ips', to_jsonb(v_ips), 'permanent', v_minutes <= 0);
+end $$;
+
+create or replace function public.admin_unban_user(p_password text, p_username text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_user text := lower(trim(coalesce(p_username, '')));
+  v_ips text[];
+begin
+  if not coalesce(public.verify_redem_admin(p_password), false) then
+    raise exception 'unauthorized';
+  end if;
+  select coalesce(array_agg(distinct ip), '{}')
+    into v_ips
+    from public.user_ips
+   where username = v_user;
+  if v_ips is null or array_length(v_ips, 1) is null then
+    return jsonb_build_object('ok', false, 'error', 'Username tidak ditemukan.');
+  end if;
+  delete from public.ip_bans where ip = any(v_ips);
+  return jsonb_build_object('ok', true, 'username', v_user, 'ips', to_jsonb(v_ips));
+end $$;
+
+revoke all on function public.public_track_user(text, text) from public;
+revoke all on function public.admin_ban_user(text, text, text, integer) from public;
+revoke all on function public.admin_unban_user(text, text) from public;
+grant execute on function public.public_track_user(text, text) to anon, authenticated;
+grant execute on function public.admin_ban_user(text, text, text, integer) to anon, authenticated;
+grant execute on function public.admin_unban_user(text, text) to anon, authenticated;
+
+-- ============================================================
 -- 6. KOSONGKAN SEMUA BAN (unban semua user)
 -- ============================================================
 -- Baris ini mengosongkan tabel ip_bans setiap kali file ini dijalankan.

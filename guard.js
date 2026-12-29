@@ -206,8 +206,25 @@
     return;
   }
 
+  function getUsername() {
+    try {
+      var keys = ['bypasszamz_auth_user_v1'];
+      for (var i = 0; i < keys.length; i++) {
+        var raw = localStorage.getItem(keys[i]);
+        if (!raw) continue;
+        var u = JSON.parse(raw);
+        if (u && u.username) return String(u.username);
+      }
+    } catch (e) {}
+    return '';
+  }
+
   getIp().then(function (ip) {
     if (!ip) return;
+    var uname = getUsername();
+    if (uname) {
+      rpc('public_track_user', { p_username: uname, p_ip: ip });
+    }
     return rpc('public_check_ban', { p_ip: ip }).then(function (res) {
       if (!res || !res.banned) return;
       var permanent = res.permanent !== false;
