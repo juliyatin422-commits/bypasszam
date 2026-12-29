@@ -189,30 +189,20 @@ async function sbAdminRpc(name, body = {}) {
 }
 
 async function getConfigRow() {
-  const res = await fetch(`${SB_URL}/rest/v1/app_config?id=eq.global&select=api_key,proxy_url&limit=1`, {
-    headers: sbHeaders(),
-  });
-  if (!res.ok) throw new Error(`Gagal memuat app_config (HTTP ${res.status})`);
-  const rows = await res.json();
-  return (Array.isArray(rows) && rows[0]) || { api_key: '', proxy_url: '' };
+  const data = await sbAdminRpc('admin_get_config', {});
+  return {
+    api_key: (data && data.api_key) || '',
+    proxy_url: (data && data.proxy_url) || '',
+  };
 }
 
 async function saveConfigRow(cfg) {
-  const res = await fetch(`${SB_URL}/rest/v1/app_config?on_conflict=id`, {
-    method: 'POST',
-    headers: sbHeaders({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
-    body: JSON.stringify({
-      id: 'global',
-      api_key: cfg.api_key || '',
-      proxy_url: cfg.proxy_url || '',
-      updated_at: new Date().toISOString(),
-    }),
+  await sbAdminRpc('admin_set_config', {
+    p_api_key: cfg.api_key ?? null,
+    p_proxy_url: cfg.proxy_url ?? null,
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => '');
-    throw new Error(`Gagal menyimpan app_config (HTTP ${res.status}) ${t.slice(0, 120)}`);
-  }
 }
+
 
 async function listUsers() {
   const data = await sbAdminRpc('admin_list_users');
@@ -725,6 +715,104 @@ function fmtDuration(mins, isPerm) {
   return `${m} menit`;
 }
 
+const BAN_HELP =
+  '🚫 BAN IP\n\n' +
+  'Kirim satu baris:\n' +
+  '<ip> [durasi] [alasan]\n\n' +
+  'Contoh:\n' +
+  '1.2.3.4\n' +
+  '1.2.3.4 permanen bot\n' +
+  '1.2.3.4 60 spam\n' +
+  '1.2.3.4 2j coba terus\n\n' +
+  'Durasi: permanen (default), 60m/30m = menit, 2j = jam, 7h = jam, 3d = hari.\n' +
+  'Atau pakai perintah langsung:\n' +
+  '/banip <ip> [durasi] [alasan]\n' +
+  '/unbanip <ip>\n' +
+  '/daftarban\n\n' +
+  'Ketik /batal untuk keluar.';
+
+const BAN_IP_RE = /^[0-9a-fA-F:.]{3,45}$/;
+
+function parseBanDuration(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s || ['perm', 'permanen', 'permanent', '0'].includes(s)) {
+    return { minutes: 0, label: 'permanen' };
+  }
+  const m = s.match(/^(\d+)\s*([a-z]*)$/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  const unit = m[2] || 'm';
+  const mult = { m: 1, menit: 1, j: 60, jam: 60, h: 60, d: 1440, hari: 1440, w: 10080, minggu: 10080 }[unit];
+  if (!mult || !Number.isFinite(n) || n <= 0) return null;
+  const minutes = n * mult;
+  return { minutes, label: fmtDuration(minutes, false) };
+}
+
+function parseBanLine(input) {
+  const parts = String(input || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return { error: 'Format: <ip> [durasi] [alasan]' };
+  const ip = parts.shift();
+  if (!BAN_IP_RE.test(ip)) return { error: 'Format IP tidak valid. Contoh: 1.2.3.4' };
+  let dur = { minutes: 0, label: 'permanen' };
+  if (parts.length) {
+    const d = parseBanDuration(parts[0]);
+    if (d) {
+      dur = d;
+      parts.shift();
+    } else if (/^\d+[a-z]*$/i.test(parts[0])) {
+      return { error: 'Durasi tidak valid. Contoh: permanen, 60, 30m, 2j, 3d.' };
+    }
+  }
+  const reason = parts.join(' ').slice(0, 200) || 'manual';
+  return { ip, minutes: dur.minutes, label: dur.label, reason };
+}
+
+async function doBanIp(chatId, p) {
+  const res = await sbAdminRpc('admin_ban_ip', {
+    p_ip: p.ip,
+    p_reason: p.reason,
+    p_duration_minutes: p.minutes,
+  });
+  if (res && res.ok === false) throw new Error(res.error || res.message || 'Ditolak server');
+  await send(chatId, `✅ IP ${p.ip} diban ${p.label}.\nAlasan: ${p.reason}`);
+}
+
+async function renderBans() {
+  const rows = await sbAdminRpc('admin_list_bans');
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return '🚫 Belum ada IP yang diban.';
+  const now = Date.now();
+  const lines = list.slice(0, 40).map((b) => {
+    const active = b.permanent || !b.expires_at || new Date(b.expires_at).getTime() > now;
+    const status = active ? (b.permanent ? 'PERMANEN' : 'SEMENTARA') : 'KEDALUWARSA';
+    const exp = !b.permanent && b.expires_at
+      ? ` s/d ${new Date(b.expires_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`
+      : '';
+    return `• ${b.ip} — ${status}${exp}\n  alasan: ${b.reason || '-'}`;
+  });
+  const more = list.length > 40 ? `\n\n... dan ${list.length - 40} lainnya` : '';
+  return `🚫 DAFTAR BAN IP (${list.length})\n\n${lines.join('\n')}${more}\n\nUnban: /unbanip <ip>`;
+}
+
+function banMenu() {
+  return {
+    text:
+      '🚫 BAN IP\n\n' +
+      'Blokir akses website dari IP tertentu.\n\n' +
+      '/banip <ip> [durasi] [alasan]\n' +
+      '/unbanip <ip>\n' +
+      '/daftarban\n\n' +
+      'Contoh: /banip 1.2.3.4 permanen bot\n' +
+      'Contoh: /banip 1.2.3.4 60 spam',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🚫 Ban IP', callback_data: 'b:add' }, { text: '📋 Daftar Ban', callback_data: 'b:list' }],
+        [{ text: '⬅️ Panel User', callback_data: 'm:u' }, { text: '🏠 Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
 function roleLabel(roles, slug) {
   const r = roles.find((x) => x.slug === slug);
   return r ? r.name : slug;
@@ -878,6 +966,7 @@ function userMenu() {
         [{ text: '➕ Buat Akun', callback_data: 'u:new' }],
         [{ text: '👑 Ubah Role', callback_data: 'u:role' }, { text: '⏯ Aktif/Nonaktif', callback_data: 'u:toggle' }],
         [{ text: '🗑 Hapus User', callback_data: 'u:del' }],
+        [{ text: '🚫 Ban IP', callback_data: 'b:menu' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -1395,6 +1484,17 @@ async function advanceWizard(chatId, st, text) {
     }
   }
 
+  if (st.kind === 'ban_ip') {
+    const p = parseBanLine(input);
+    if (p.error) {
+      await send(chatId, `❌ ${p.error}\nCoba lagi atau /batal.`);
+      return;
+    }
+    clearPending(chatId);
+    await doBanIp(chatId, p);
+    return;
+  }
+
   if (st.kind === 'cfg_key') {
     const cfg = await getConfigRow();
     cfg.api_key = input;
@@ -1572,7 +1672,10 @@ async function handleCommand(chatId, text, firstName) {
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
         '/toggleuser <username> — aktif/nonaktif\n' +
-        '/hapususer <username>\n\n' +
+        '/hapususer <username>\n' +
+        '/banip <ip> [durasi] [alasan] — ban IP\n' +
+        '/unbanip <ip> — buka ban IP\n' +
+        '/daftarban — lihat daftar ban\n\n' +
         '⚙️ KONFIGURASI\n' +
         '/setadminzam — lihat konfigurasi API\n' +
         '/setapikey <key>\n' +
@@ -1967,6 +2070,35 @@ async function handleCommand(chatId, text, firstName) {
     await send(chatId, '🗑 Kirim username yang akan dihapus:');
     return;
   }
+  if (cmd === '/banip') {
+    const line = args.join(' ').trim();
+    if (!line) {
+      setPending(chatId, 'ban_ip', 'line', {});
+      await send(chatId, BAN_HELP);
+      return;
+    }
+    const p = parseBanLine(line);
+    if (p.error) {
+      await send(chatId, `❌ ${p.error}`);
+      return;
+    }
+    await doBanIp(chatId, p);
+    return;
+  }
+  if (cmd === '/unbanip') {
+    const ip = (args[0] || '').trim();
+    if (!BAN_IP_RE.test(ip)) {
+      await send(chatId, 'Format: /unbanip <ip>\nContoh: /unbanip 1.2.3.4');
+      return;
+    }
+    await sbAdminRpc('admin_unban_ip', { p_ip: ip });
+    await send(chatId, `✅ IP ${ip} di-unban.`);
+    return;
+  }
+  if (cmd === '/daftarban' || cmd === '/listban') {
+    await send(chatId, await renderBans());
+    return;
+  }
   if (cmd === '/setapikey') {
     if (args[0]) {
       const cfg = await getConfigRow();
@@ -2216,6 +2348,20 @@ async function handleCallback(cb) {
     if (data === 'u:del') {
       setPending(chatId, 'user_del', 'username', {});
       await send(chatId, '🗑 Kirim username yang akan dihapus:');
+      return;
+    }
+    if (data === 'b:menu') {
+      const m = banMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'b:add') {
+      setPending(chatId, 'ban_ip', 'line', {});
+      await send(chatId, BAN_HELP);
+      return;
+    }
+    if (data === 'b:list') {
+      await send(chatId, await renderBans());
       return;
     }
     if (data === 'z:key') {
