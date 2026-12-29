@@ -894,10 +894,37 @@ async function configMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '🔐 Ubah API Key', callback_data: 'z:key' }, { text: '🌉 Ubah Proxy URL', callback_data: 'z:proxy' }],
+        [{ text: '🛍 Kelola Toko', callback_data: 'z:shop' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
   };
+}
+
+async function shopListItems() {
+  const data = await sbRpc('shop_list_items', {});
+  return Array.isArray(data) ? data : [];
+}
+
+async function shopMenu() {
+  const items = await shopListItems();
+  const catLabel = (c) => (c === 'bubble' ? 'Bubble Chat' : c === 'lainnya' ? 'Lainnya' : 'Border PP');
+  const shown = items.slice(0, 30);
+  const lines = shown.map(
+    (it, i) => `${i + 1}. ${it.name} — ${catLabel(it.category)} — Rp ${Number(it.price || 0).toLocaleString('id-ID')}`,
+  );
+  const more = items.length > shown.length ? `\n... dan ${items.length - shown.length} item lain.` : '';
+  const text =
+    '🛍 KELOLA TOKO\n\n' +
+    (items.length ? lines.join('\n') : 'Belum ada item toko.') +
+    more +
+    '\n\nPilih 🗑 di bawah untuk menghapus item, atau tekan Tambah Item.';
+  const kb = items.slice(0, 20).map((it) => [
+    { text: `🗑 ${String(it.name || 'Item').slice(0, 30)}`, callback_data: `z:shopdel:${it.id}` },
+  ]);
+  kb.push([{ text: '➕ Tambah Item', callback_data: 'z:shopadd' }]);
+  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:z' }]);
+  return { text, reply_markup: { inline_keyboard: kb } };
 }
 
 function hostMenu() {
@@ -1298,6 +1325,74 @@ async function advanceWizard(chatId, st, text) {
     clearPending(chatId);
     await send(chatId, `✅ Kode ${code} dihapus.`);
     return;
+  }
+
+  if (st.kind === 'shop_add') {
+    if (st.step === 'name') {
+      const name = input.slice(0, 60).trim();
+      if (!name) {
+        await send(chatId, '❌ Nama item tidak boleh kosong.');
+        return;
+      }
+      st.data.name = name;
+      st.step = 'price';
+      await send(chatId, `Item: ${name}\n\nLangkah 3/5: kirim harga dalam Rupiah (angka), contoh: 5000`);
+      return;
+    }
+    if (st.step === 'price') {
+      const price = Number(input.replace(/[^0-9]/g, ''));
+      if (!input.replace(/[^0-9]/g, '') || !Number.isFinite(price)) {
+        await send(chatId, '❌ Harga tidak valid. Kirim angka, contoh: 5000');
+        return;
+      }
+      st.data.price = price;
+      st.step = 'code';
+      const hint =
+        st.data.category === 'lainnya'
+          ? 'kirim teks badge (contoh: 👑 VIP)'
+          : 'kirim kode CSS (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)';
+      await send(chatId, `Harga: Rp ${price.toLocaleString('id-ID')}\n\nLangkah 4/5: ${hint}`);
+      return;
+    }
+    if (st.step === 'code') {
+      const code = input.trim();
+      if (!code) {
+        await send(chatId, '❌ Kode tidak boleh kosong.');
+        return;
+      }
+      st.data.code = code;
+      st.step = 'desc';
+      await send(chatId, 'Langkah 5/5: kirim deskripsi singkat item (ketik - untuk kosong).');
+      return;
+    }
+    if (st.step === 'desc') {
+      const description = input === '-' ? '' : input.slice(0, 200);
+      const data = {
+        p_name: st.data.name,
+        p_category: st.data.category,
+        p_price: st.data.price,
+        p_code: st.data.code,
+        p_description: description,
+      };
+      clearPending(chatId);
+      let res;
+      try {
+        res = await sbRpc('shop_add_item', data);
+      } catch (e) {
+        await send(chatId, `❌ Gagal menambah item: ${e.message}`);
+        return;
+      }
+      if (res && typeof res === 'object' && res.ok === false) {
+        await send(chatId, `❌ Gagal menambah item: ${res.error || res.message || 'Ditolak server'}`);
+        return;
+      }
+      await send(chatId, `✅ Item "${st.data.name}" ditambahkan ke toko.`);
+      try {
+        const m = await shopMenu();
+        await send(chatId, m.text, { reply_markup: m.reply_markup });
+      } catch (e) {}
+      return;
+    }
   }
 
   if (st.kind === 'cfg_key') {
@@ -2131,6 +2226,49 @@ async function handleCallback(cb) {
     if (data === 'z:proxy') {
       setPending(chatId, 'cfg_proxy', 'proxy', {});
       await send(chatId, '🌉 Kirim Proxy URL baru (ketik - untuk mengosongkan):');
+      return;
+    }
+    if (data === 'z:shop') {
+      const m = await shopMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'z:shopadd') {
+      setPending(chatId, 'shop_add', 'category', {});
+      await send(chatId, '🛍 TAMBAH ITEM TOKO\n\nLangkah 1/5: pilih kategori item.', {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '🖼 Border PP', callback_data: 'z:shopcat:border' }, { text: '💬 Bubble Chat', callback_data: 'z:shopcat:bubble' }],
+            [{ text: '✨ Lainnya (Badge/Efek)', callback_data: 'z:shopcat:lainnya' }],
+            [{ text: '⬅️ Batal', callback_data: 'z:shop' }],
+          ],
+        },
+      });
+      return;
+    }
+    if (data.startsWith('z:shopcat:')) {
+      const st = PENDING.get(chatId);
+      const cat = data.slice('z:shopcat:'.length);
+      if (!st || st.kind !== 'shop_add' || !['border', 'bubble', 'lainnya'].includes(cat)) {
+        await send(chatId, 'Sesi tambah item sudah berakhir. Buka /setadminzam lalu Kelola Toko.');
+        return;
+      }
+      st.data.category = cat;
+      st.step = 'name';
+      const label = cat === 'bubble' ? 'Bubble Chat' : cat === 'lainnya' ? 'Lainnya' : 'Border PP';
+      await edit(chatId, messageId, `🛍 TAMBAH ITEM TOKO\n\nKategori: ${label}\n\nLangkah 2/5: kirim nama item, contoh: Border Neon Cyan`);
+      return;
+    }
+    if (data.startsWith('z:shopdel:')) {
+      const id = data.slice('z:shopdel:'.length);
+      try {
+        await sbRpc('shop_delete_item', { p_id: id });
+      } catch (e) {
+        await send(chatId, `⚠️ Gagal hapus item: ${e.message}`);
+        return;
+      }
+      const m = await shopMenu();
+      await edit(chatId, messageId, `✅ Item dihapus.\n\n${m.text}`, { reply_markup: m.reply_markup });
       return;
     }
   } catch (e) {
