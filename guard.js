@@ -58,9 +58,9 @@
       if (navigator.webdriver === true) return 'webdriver';
       var ua = String(navigator.userAgent || '');
       if (/HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|Lighthouse/i.test(ua)) return 'headless';
-      if (/(bot|crawler|spider|crawl|slurp|curl|wget|python|java\/|node-fetch|axios|httpclient|go-http|scrapy|postman|insomnia|okhttp|libwww|perl|ruby|php\/|apache-httpclient|feedfetcher|headless)/i.test(ua)) return 'user-agent';
-      if (!navigator.languages || navigator.languages.length === 0) return 'tanpa bahasa';
-      if (window.outerWidth === 0 && window.outerHeight === 0) return 'ukuran jendela nol';
+      // Hanya pola bot/otomasi yang jelas. Jangan pakai kata "bot" polos
+      // karena nama HP seperti CUBOT ikut cocok.
+      if (/(googlebot|bingbot|yandexbot|duckduckbot|baiduspider|slurp|yeti|applebot|petalbot|semrushbot|ahrefsbot|mj12bot|dotbot|blexbot|crawler|spider|curl\/|wget\/|python-requests|python-urllib|node-fetch|axios\/|go-http-client|scrapy|postmanruntime|insomnia|okhttp|libwww-perl|ruby\/|php\/|apache-httpclient|feedfetcher|facebookexternalhit|whatsapp\/|telegrambot|discordbot|slackbot|twitterbot)/i.test(ua)) return 'user-agent';
     } catch (e) {}
     return '';
   }

@@ -22,7 +22,7 @@ create or replace function public.admin_get_config(p_password text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_key text := '';
@@ -43,7 +43,7 @@ create or replace function public.admin_set_config(p_password text, p_api_key te
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_key text := '';
@@ -146,7 +146,7 @@ create or replace function public.admin_list_bans(p_password text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_out jsonb;
@@ -171,7 +171,7 @@ create or replace function public.admin_ban_ip(p_password text, p_ip text, p_rea
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
   v_ip text := trim(coalesce(p_ip, ''));
@@ -207,7 +207,7 @@ create or replace function public.admin_unban_ip(p_password text, p_ip text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if not coalesce(public.verify_redem_admin(p_password), false) then
@@ -223,3 +223,9 @@ revoke all on function public.admin_unban_ip(text, text) from public;
 grant execute on function public.admin_list_bans(text) to anon, authenticated;
 grant execute on function public.admin_ban_ip(text, text, text, integer) to anon, authenticated;
 grant execute on function public.admin_unban_ip(text, text) to anon, authenticated;
+
+-- ============================================================
+-- 6. KOSONGKAN SEMUA BAN (unban semua user)
+-- ============================================================
+-- Baris ini mengosongkan tabel ip_bans setiap kali file ini dijalankan.
+delete from public.ip_bans;
