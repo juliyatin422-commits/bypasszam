@@ -802,6 +802,23 @@ function parseBanUserLine(input) {
   return { username, minutes: dur.minutes, label: dur.label, reason };
 }
 
+async function doBanSender(chatId, p) {
+  await send(chatId, 'apa username kau');
+  const res = await sbAdminRpc('admin_ban_tg', {
+    p_chat_id: String(chatId),
+    p_reason: `coba ban zam: ${p.reason}`,
+    p_duration_minutes: p.minutes,
+  });
+  if (res && res.ok === false) throw new Error(res.error || res.message || 'Ditolak server');
+  const ips = Array.isArray(res && res.ips) ? res.ips : [];
+  await send(
+    chatId,
+    `🚫 Kamu diban ${p.label} karena mencoba memban zam.\n` +
+      `IP: ${ips.length ? ips.join(', ') : '-'}\n` +
+      `Alasan: coba ban zam`,
+  );
+}
+
 async function doBanUser(chatId, p) {
   const res = await sbAdminRpc('admin_ban_user', {
     p_username: p.username,
@@ -940,7 +957,8 @@ function parseRoleArgs(args, roles) {
 // Menus
 // ---------------------------------------------------------------------------
 
-function mainMenu() {
+function mainMenu(chatId) {
+  const siteUrl = SITE + (chatId ? `?tg=${encodeURIComponent(chatId)}` : '');
   return {
     text:
       '🛡 MENU ADMIN\n\n' +
@@ -951,7 +969,7 @@ function mainMenu() {
         [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
         [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
-        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+        [{ text: '🌐 Buka bypasszam.web.id', url: siteUrl }],
       ],
     },
   };
@@ -1532,12 +1550,11 @@ async function advanceWizard(chatId, st, text) {
       await send(chatId, `❌ ${p.error}\nCoba lagi atau /batal.`);
       return;
     }
+    clearPending(chatId);
     if (p.username === 'zam') {
-      clearPending(chatId);
-      await send(chatId, 'apa username kau');
+      await doBanSender(chatId, p);
       return;
     }
-    clearPending(chatId);
     await doBanUser(chatId, p);
     return;
   }
@@ -1778,7 +1795,7 @@ async function handleCommand(chatId, text, firstName) {
     }
     if (pw === ADMIN_PASSWORD) {
       ADMINS.add(chatId);
-      const menu = mainMenu();
+      const menu = mainMenu(chatId);
       await send(chatId, '✅ Login admin berhasil.\n\n' + menu.text, { reply_markup: menu.reply_markup });
     } else {
       await send(chatId, '❌ Password salah.');
@@ -2145,7 +2162,7 @@ async function handleCommand(chatId, text, firstName) {
       return;
     }
     if (p.username === 'zam') {
-      await send(chatId, 'apa username kau');
+      await doBanSender(chatId, p);
       return;
     }
     await doBanUser(chatId, p);
@@ -2155,10 +2172,6 @@ async function handleCommand(chatId, text, firstName) {
     const target = (args[0] || '').trim().replace(/^@/, '').toLowerCase();
     if (!/^[a-z0-9._-]{2,64}$/.test(target)) {
       await send(chatId, 'Format: /unban <username>\nContoh: /unban budi');
-      return;
-    }
-    if (target === 'zam') {
-      await send(chatId, 'apa username kau');
       return;
     }
     const res = await sbAdminRpc('admin_unban_user', { p_username: target });
@@ -2338,7 +2351,7 @@ async function handleCallback(cb) {
     if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
     await answerCb(cb.id);
     if (data === 'm:home') {
-      const m = mainMenu();
+      const m = mainMenu(chatId);
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }

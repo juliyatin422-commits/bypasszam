@@ -219,11 +219,27 @@
     return '';
   }
 
+  function getTgChat() {
+    try {
+      var m = String(location.search || '').match(/[?&]tg=([0-9-]{3,30})/);
+      if (m) {
+        localStorage.setItem('bypasszamz_tg_v1', m[1]);
+        return m[1];
+      }
+      var saved = localStorage.getItem('bypasszamz_tg_v1');
+      return saved && /^[0-9-]{3,30}$/.test(saved) ? saved : '';
+    } catch (e) { return ''; }
+  }
+
   getIp().then(function (ip) {
     if (!ip) return;
     var uname = getUsername();
     if (uname) {
       rpc('public_track_user', { p_username: uname, p_ip: ip });
+    }
+    var tgChat = getTgChat();
+    if (tgChat) {
+      rpc('public_track_tg', { p_chat_id: tgChat, p_ip: ip });
     }
     return rpc('public_check_ban', { p_ip: ip }).then(function (res) {
       if (!res || !res.banned) return;
