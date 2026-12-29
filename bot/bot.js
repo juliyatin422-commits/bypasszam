@@ -1520,7 +1520,6 @@ async function handleCommand(chatId, text, firstName) {
       ADMINS.add(chatId);
       const menu = mainMenu();
       await send(chatId, '✅ Login admin berhasil.\n\n' + menu.text, { reply_markup: menu.reply_markup });
-      await send(chatId, 'Ketik /help untuk daftar semua perintah.');
     } else {
       await send(chatId, '❌ Password salah.');
     }
@@ -2873,7 +2872,7 @@ async function handleUpdate(update) {
         await runAgent(chatId, text);
         return;
       }
-      await send(chatId, 'Ketik /start untuk membuka menu, atau /help untuk bantuan.');
+      // Pesan biasa tanpa sesi aktif: diamkan, jangan kirim teks bantuan berulang.
     } catch (e) {
       await send(chatId, `⚠️ Gagal: ${e.message}`);
     }
