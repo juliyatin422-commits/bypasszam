@@ -729,7 +729,7 @@ const BAN_HELP =
   'Perintah langsung:\n' +
   '/ban <username> [durasi] [alasan]\n' +
   '/unban <username>\n' +
-  '/banip <ip> [durasi] [alasan]\n' +
+  '/banip [ip] [durasi] [alasan] (tanpa ip = ban IP kamu sendiri)\n' +
   '/unbanip <ip>\n' +
   '/daftarban\n\n' +
   'Ketik /batal untuk keluar.';
@@ -830,8 +830,22 @@ async function doBanUser(chatId, p) {
   await send(
     chatId,
     `✅ User @${p.username} diban ${p.label}.\n` +
-      `IP: ${ips.length ? ips.join(', ') : '-'}\n` +
+      `IP: ${ips.length ? ips.join(', ') : 'belum tercatat (ban username tetap aktif)'}\n` +
       `Alasan: ${p.reason}`,
+  );
+}
+
+async function doBanIpSender(chatId, p) {
+  const res = await sbAdminRpc('admin_ban_tg', {
+    p_chat_id: String(chatId),
+    p_reason: p.reason,
+    p_duration_minutes: p.minutes,
+  });
+  if (res && res.ok === false) throw new Error(res.error || res.message || 'Ditolak server');
+  const ips = Array.isArray(res && res.ips) ? res.ips : [];
+  await send(
+    chatId,
+    `✅ IP ${ips.length ? ips.join(', ') : '-'} diban ${p.label}.\nAlasan: ${p.reason}`,
   );
 }
 
@@ -862,7 +876,8 @@ function banMenu() {
       '/daftarban\n\n' +
       'Contoh: /ban budi perm spam\n' +
       'Contoh: /ban budi 60 spam\n\n' +
-      'Ban langsung pakai IP: /banip <ip> [durasi] [alasan]',
+      'Ban langsung pakai IP: /banip <ip> [durasi] [alasan]\n' +
+      'Tanpa isi IP: /banip (langsung ban IP kamu sendiri)',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🚫 Ban User', callback_data: 'b:add' }, { text: '📋 Daftar Ban', callback_data: 'b:list' }],
@@ -1748,9 +1763,9 @@ async function handleCommand(chatId, text, firstName) {
         '/setrole <username> <role>\n' +
         '/toggleuser <username> — aktif/nonaktif\n' +
         '/hapususer <username>\n' +
-        '/ban <username> [durasi] [alasan] — ban user (IP ikut tercatat)\n' +
+        '/ban <username> [durasi] [alasan] — ban user (IP ikut diban bila tercatat)\n' +
         '/unban <username> — buka ban user\n' +
-        '/banip <ip> [durasi] [alasan] — ban IP langsung\n' +
+        '/banip [ip] [durasi] [alasan] — tanpa ip: ban IP kamu sendiri\n' +
         '/unbanip <ip> — buka ban IP\n' +
         '/daftarban — lihat daftar ban\n' +
         'Contoh: /ban budi perm spam\n' +
@@ -2186,8 +2201,7 @@ async function handleCommand(chatId, text, firstName) {
   if (cmd === '/banip') {
     const line = args.join(' ').trim();
     if (!line) {
-      setPending(chatId, 'ban_ip', 'line', {});
-      await send(chatId, BAN_HELP);
+      await doBanIpSender(chatId, { minutes: 0, label: 'permanen', reason: 'manual' });
       return;
     }
     const p = parseBanLine(line);

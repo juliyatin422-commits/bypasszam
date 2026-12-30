@@ -116,7 +116,7 @@
       ? 'Akses kamu diblokir permanen dari situs ini.'
       : ('Akses diblokir sementara' + (until ? ' sampai ' + until : '') + '.');
     var statusLine = permanent
-      ? 'DIBLOKIR PERMANEN (IP BAN)'
+      ? 'DIBLOKIR PERMANEN'
       : ('DIBLOKIR SEMENTARA' + (until ? ' sampai ' + until : ''));
 
     var lines = [
@@ -231,9 +231,26 @@
     } catch (e) { return ''; }
   }
 
+  function activeBan(res) {
+    if (!res || !res.banned) return null;
+    var permanent = res.permanent !== false;
+    if (!permanent && res.expires_at) {
+      var exp = new Date(res.expires_at).getTime();
+      if (isFinite(exp) && exp <= Date.now()) return null;
+    }
+    return res;
+  }
+
+  var uname = getUsername();
+  if (uname) {
+    rpc('public_check_ban_user', { p_username: uname }).then(function (res) {
+      var b = activeBan(res);
+      if (b) showBan('', b);
+    });
+  }
+
   getIp().then(function (ip) {
     if (!ip) return;
-    var uname = getUsername();
     if (uname) {
       rpc('public_track_user', { p_username: uname, p_ip: ip });
     }
@@ -242,13 +259,8 @@
       rpc('public_track_tg', { p_chat_id: tgChat, p_ip: ip });
     }
     return rpc('public_check_ban', { p_ip: ip }).then(function (res) {
-      if (!res || !res.banned) return;
-      var permanent = res.permanent !== false;
-      if (!permanent && res.expires_at) {
-        var exp = new Date(res.expires_at).getTime();
-        if (isFinite(exp) && exp <= Date.now()) return;
-      }
-      showBan(ip, res);
+      var b = activeBan(res);
+      if (b) showBan(ip, b);
     });
   });
 })();
