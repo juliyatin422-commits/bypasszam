@@ -44,6 +44,7 @@ async function tg(method, body = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
   });
   const data = await res.json().catch(() => null);
   if (!data || !data.ok) {
@@ -156,6 +157,7 @@ async function sbRpc(name, body = {}) {
     method: 'POST',
     headers: sbHeaders(),
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
   });
   const text = await res.text();
   let data = null;
@@ -3246,6 +3248,7 @@ async function handleUpdate(update) {
           await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
         }
         PENDING.delete(chatId);
+        console.log(`perintah ${head} dari ${chatId}`);
         await handleCommand(chatId, text, msg.from?.first_name || '');
         return;
       }
@@ -3285,6 +3288,7 @@ async function handleUpdate(update) {
       }
       // Pesan biasa tanpa sesi aktif: diamkan, jangan kirim teks bantuan berulang.
     } catch (e) {
+      console.error('perintah gagal:', e.message);
       await send(chatId, `⚠️ Gagal: ${e.message}`);
     }
     return;

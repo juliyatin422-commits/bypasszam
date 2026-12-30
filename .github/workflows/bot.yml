@@ -71,7 +71,11 @@ jobs:
         run: |
           cd bot
           npm install --no-audit --no-fund
-          node bot.js
+          while true; do
+            echo "=== bot mulai $(date -u) ==="
+            node bot.js || echo "=== bot berhenti kode $?, mulai ulang ==="
+            sleep 3
+          done
       - name: Simpan sesi WhatsApp
         if: always()
         uses: actions/cache/save@v4
