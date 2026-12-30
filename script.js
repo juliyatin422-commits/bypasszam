@@ -1986,10 +1986,33 @@ function saveAuthUser(user) {
   try {
     if (user) {
       localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+      if (user.username) trackUserIp(String(user.username).toLowerCase());
     } else {
       localStorage.removeItem(AUTH_SESSION_KEY);
     }
   } catch (e) {}
+}
+
+function trackUserIp(username) {
+  if (!username) return;
+  const done = (ip) => {
+    if (!ip) return;
+    supabaseRpcUser('public_track_user', { p_username: username, p_ip: ip }).catch(() => {});
+  };
+  fetch('https://api.ipify.org?format=json', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (d && d.ip) return done(String(d.ip));
+      return fetch('https://api64.ipify.org?format=json', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d2) => {
+          if (d2 && d2.ip) return done(String(d2.ip));
+          return fetch('https://ipwho.is/', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d3) => done(d3 && d3.ip ? String(d3.ip) : ''));
+        });
+    })
+    .catch(() => {});
 }
 
 function loadLocalUsers() {

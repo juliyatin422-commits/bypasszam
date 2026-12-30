@@ -731,7 +731,7 @@ const BAN_HELP =
   'Perintah langsung:\n' +
   '/ban <username> [durasi] [alasan]\n' +
   '/unban <username>\n' +
-  '/banip [ip] [durasi] [alasan] (tanpa ip = ban IP kamu sendiri)\n' +
+  '/banip <username|ip> [durasi] [alasan] (username = ban IP user itu)\n' +
   '/unbanip <ip>\n' +
   '/daftarban\n\n' +
   'Ketik /batal untuk keluar.';
@@ -832,14 +832,14 @@ async function doBanUser(chatId, p) {
   await send(
     chatId,
     `✅ User @${p.username} diban ${p.label}.\n` +
-      `IP: ${ips.length ? ips.join(', ') : 'belum tercatat (ban username tetap aktif)'}\n` +
+      `IP: ${ips.length ? ips.join(', ') : 'belum tercatat (user belum login ke website; ban username tetap aktif)'}\n` +
       `Alasan: ${p.reason}`,
   );
 }
 
-async function doBanIpSender(chatId, p) {
-  const res = await sbAdminRpc('admin_ban_tg', {
-    p_chat_id: String(chatId),
+async function doBanUserIp(chatId, p) {
+  const res = await sbAdminRpc('admin_ban_user_ip', {
+    p_username: p.username,
     p_reason: p.reason,
     p_duration_minutes: p.minutes,
   });
@@ -847,8 +847,33 @@ async function doBanIpSender(chatId, p) {
   const ips = Array.isArray(res && res.ips) ? res.ips : [];
   await send(
     chatId,
-    `✅ IP ${ips.length ? ips.join(', ') : '-'} diban ${p.label}.\nAlasan: ${p.reason}`,
+    `✅ IP user @${p.username} diban ${p.label}.\n` +
+      `IP: ${ips.join(', ')}\n` +
+      `Alasan: ${p.reason}`,
   );
+}
+
+function isIpToken(tok) {
+  return BAN_IP_RE.test(tok) && /[.:]/.test(tok);
+}
+
+async function banIpTarget(chatId, line) {
+  const first = String(line || '').trim().split(/\s+/)[0] || '';
+  if (isIpToken(first)) {
+    const p = parseBanLine(line);
+    if (p.error) {
+      await send(chatId, `❌ ${p.error}`);
+      return;
+    }
+    await doBanIp(chatId, p);
+    return;
+  }
+  const p = parseBanUserLine(line);
+  if (p.error) {
+    await send(chatId, `❌ ${p.error}`);
+    return;
+  }
+  await doBanUserIp(chatId, p);
 }
 
 async function renderBans() {
@@ -878,8 +903,8 @@ function banMenu() {
       '/daftarban\n\n' +
       'Contoh: /ban budi perm spam\n' +
       'Contoh: /ban budi 60 spam\n\n' +
-      'Ban langsung pakai IP: /banip <ip> [durasi] [alasan]\n' +
-      'Tanpa isi IP: /banip (langsung ban IP kamu sendiri)',
+      'Ban IP user: /banip <username> [durasi] [alasan]\n' +
+      'Ban IP langsung: /banip <ip> [durasi] [alasan]',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🚫 Ban User', callback_data: 'b:add' }, { text: '📋 Daftar Ban', callback_data: 'b:list' }],
@@ -1577,13 +1602,24 @@ async function advanceWizard(chatId, st, text) {
   }
 
   if (st.kind === 'ban_ip') {
-    const p = parseBanLine(input);
+    const first = String(input || '').trim().split(/\s+/)[0] || '';
+    if (isIpToken(first)) {
+      const p = parseBanLine(input);
+      if (p.error) {
+        await send(chatId, `❌ ${p.error}\nCoba lagi atau /batal.`);
+        return;
+      }
+      clearPending(chatId);
+      await doBanIp(chatId, p);
+      return;
+    }
+    const p = parseBanUserLine(input);
     if (p.error) {
       await send(chatId, `❌ ${p.error}\nCoba lagi atau /batal.`);
       return;
     }
     clearPending(chatId);
-    await doBanIp(chatId, p);
+    await doBanUserIp(chatId, p);
     return;
   }
 
@@ -1767,7 +1803,7 @@ async function handleCommand(chatId, text, firstName) {
         '/hapususer <username>\n' +
         '/ban <username> [durasi] [alasan] — ban user (IP ikut diban bila tercatat)\n' +
         '/unban <username> — buka ban user\n' +
-        '/banip [ip] [durasi] [alasan] — tanpa ip: ban IP kamu sendiri\n' +
+        '/banip <username|ip> [durasi] [alasan] — ban IP user atau IP langsung\n' +
         '/unbanip <ip> — buka ban IP\n' +
         '/daftarban — lihat daftar ban\n' +
         'Contoh: /ban budi perm spam\n' +
@@ -2203,15 +2239,21 @@ async function handleCommand(chatId, text, firstName) {
   if (cmd === '/banip') {
     const line = args.join(' ').trim();
     if (!line) {
-      await doBanIpSender(chatId, { minutes: 0, label: 'permanen', reason: 'manual' });
+      setPending(chatId, 'ban_ip', 'line', {});
+      await send(
+        chatId,
+        '🚫 BAN IP USER\n\n' +
+          'Kirim username user atau IP langsung.\n' +
+          'Contoh:\n' +
+          'tzyy\n' +
+          'tzyy perm spam\n' +
+          '1.2.3.4\n' +
+          '1.2.3.4 60 spam\n\n' +
+          'Ketik /batal untuk keluar.',
+      );
       return;
     }
-    const p = parseBanLine(line);
-    if (p.error) {
-      await send(chatId, `❌ ${p.error}`);
-      return;
-    }
-    await doBanIp(chatId, p);
+    await banIpTarget(chatId, line);
     return;
   }
   if (cmd === '/unbanip') {
