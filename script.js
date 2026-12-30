@@ -654,7 +654,7 @@ const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
 let runtimeProxyUrl = '';
 let runtimeApiKey = '';
 let runtimeSupabaseUrl = 'https://vwbbhxuyleesjtpezxet.supabase.co';
-let runtimeSupabaseKey = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+let runtimeSupabaseKey = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
 let staticDatabase = {};
 
 const ADMIN_SB_URL_KEY = 'bypasszamz_sb_url';
@@ -2011,7 +2011,7 @@ async function supabaseRpcUser(fnName, body) {
   const url = cleanSupabaseUrl(
     (typeof runtimeSupabaseUrl === 'string' && runtimeSupabaseUrl) || 'https://vwbbhxuyleesjtpezxet.supabase.co'
   );
-  const key = (typeof runtimeSupabaseKey === 'string' && runtimeSupabaseKey) || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+  const key = (typeof runtimeSupabaseKey === 'string' && runtimeSupabaseKey) || 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
   if (!url || !key) throw new Error('Konfigurasi Supabase belum tersedia.');
   const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
     method: 'POST',
@@ -2974,7 +2974,7 @@ async function fetchGlobalStickers(force = false) {
   if (globalStickersLoaded && !force) return globalStickersCache;
   try {
     const url = (typeof runtimeSupabaseUrl !== 'undefined' && runtimeSupabaseUrl) || 'https://vwbbhxuyleesjtpezxet.supabase.co';
-    const key = (typeof runtimeSupabaseKey !== 'undefined' && runtimeSupabaseKey) || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+    const key = (typeof runtimeSupabaseKey !== 'undefined' && runtimeSupabaseKey) || 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
     const clean = String(url).trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
     const headers = { 'apikey': key, 'Content-Type': 'application/json' };
     if (String(key).startsWith('eyJ')) headers['Authorization'] = `Bearer ${key}`;

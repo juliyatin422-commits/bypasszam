@@ -17,6 +17,6 @@ services:
       - key: SUPABASE_URL
         value: https://vwbbhxuyleesjtpezxet.supabase.co
       - key: SUPABASE_ANON_KEY
-        value: sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4
+        value: sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0
       - key: ADMIN_CHAT_IDS
         sync: false

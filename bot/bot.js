@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '');
 const SB_URL = String(process.env.SUPABASE_URL || 'https://vwbbhxuyleesjtpezxet.supabase.co').replace(/\/+$/, '');
-const SB_KEY = String(process.env.SUPABASE_ANON_KEY || 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4').trim();
+const SB_KEY = String(process.env.SUPABASE_ANON_KEY || 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0').trim();
 let SB_ADMIN_PASSWORD = String(process.env.SUPABASE_ADMIN_PASSWORD || ADMIN_PASSWORD);
 const ALLOWED_CHATS = String(process.env.ADMIN_CHAT_IDS || '')
   .split(',').map((s) => s.trim()).filter(Boolean);

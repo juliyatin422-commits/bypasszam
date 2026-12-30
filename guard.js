@@ -3,7 +3,7 @@
   'use strict';
 
   var SB_URL = 'https://vwbbhxuyleesjtpezxet.supabase.co';
-  var SB_KEY = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
+  var SB_KEY = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
   var CONTACT_URL = 'https://t.me/highslayer';
 
   var shown = false;
