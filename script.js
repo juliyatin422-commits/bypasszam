@@ -652,6 +652,7 @@ function setupRedeemAndIntroListeners() {
 const ADMIN_CONFIG_KEY = 'bypasszamz_admin_api_key';
 const ADMIN_PROXY_KEY = 'bypasszamz_admin_proxy_url';
 let runtimeProxyUrl = '';
+let runtimeApiKey = '';
 let runtimeSupabaseUrl = 'https://vwbbhxuyleesjtpezxet.supabase.co';
 let runtimeSupabaseKey = 'sb_publishable_dVYCLmfCBNr3NG0v3POE7A_H4ZNkbr4';
 let staticDatabase = {};
@@ -667,6 +668,9 @@ async function loadRuntimeApiKey() {
       const cfg = await res.json();
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
+      }
+      if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
+        runtimeApiKey = cfg.apiKey.trim();
       }
       if (cfg && typeof cfg.supabaseUrl === 'string' && cfg.supabaseUrl.trim()) {
         runtimeSupabaseUrl = cleanSupabaseUrl(cfg.supabaseUrl);
@@ -1508,9 +1512,14 @@ function getFromStaticDb(inputUrl) {
       if (tool.id === 'sub4unlock') {
         params.set('confirmUnlock', confirmUnlockToggle.checked ? 'true' : 'false');
       }
-      if (!runtimeProxyUrl) return '';
-      params.set('slug', tool.slug);
-      return `${runtimeProxyUrl}/?${params.toString()}`;
+      if (runtimeProxyUrl) {
+        params.set('slug', tool.slug);
+        return `${runtimeProxyUrl}/?${params.toString()}`;
+      }
+      if (runtimeApiKey) {
+        return `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve?${params.toString()}`;
+      }
+      return '';
     }
 
     // Extract primary output value from JSON response
@@ -1739,7 +1748,8 @@ function getFromStaticDb(inputUrl) {
 
           try {
             const res = await fetch(apiUrl, {
-              method: 'GET'
+              method: 'GET',
+              headers: runtimeProxyUrl ? {} : { 'x-api-key': runtimeApiKey }
             });
 
             let payload = null;
