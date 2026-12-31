@@ -924,13 +924,21 @@ body.theme-liquid .chat-shell {
   vertical-align: middle;
   flex-shrink: 0;
   line-height: 0;
-  margin-left: 3px;
+  margin-left: 1px;
   filter: drop-shadow(0 0 4px rgba(29, 155, 240, 0.55));
 }
 .bz-verified svg {
   display: block;
   width: 14px;
   height: 14px;
+}
+.chat-user-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.chat-user-line .bz-verified {
+  margin-left: 0;
 }
 .chat-role-badge {
   font-size: 9px;
@@ -1323,8 +1331,8 @@ body.theme-liquid .chat-shell {
 .bz-img-frame > .bz-fb {
   position: relative;
   z-index: 1;
-  width: 88%;
-  height: 88%;
+  width: 98%;
+  height: 98%;
   border-radius: 9999px;
   object-fit: cover;
 }
@@ -1333,8 +1341,8 @@ body.theme-liquid .chat-shell {
   z-index: 4;
   top: 48%;
   left: 50%;
-  width: 122%;
-  height: 122%;
+  width: 108%;
+  height: 108%;
   max-width: none !important;
   transform: translate(-50%, -50%);
   background: transparent !important;

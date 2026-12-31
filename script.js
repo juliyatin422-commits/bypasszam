@@ -2794,8 +2794,7 @@ function renderChatMessages() {
         </div>
         <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
           <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
-            <span class="text-xs font-bold text-white">${escapeChatHtml(m.username)}</span>
-            ${verifiedBadgeHtml(m.username, m.verified)}
+            <span class="chat-user-line text-xs font-bold text-white"><span>${escapeChatHtml(m.username)}</span>${verifiedBadgeHtml(m.username, m.verified)}</span>
             <span class="chat-role-badge rbadge-${rSlug}">${crownPrefix}${rLabel}</span>
             ${cBadge}
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
