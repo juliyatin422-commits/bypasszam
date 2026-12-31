@@ -2090,6 +2090,62 @@ function setAvatarPreview(url, name) {
   }
 }
 
+function applyAvatarBorder(wrapId, imgId, fbId) {
+  const wrap = document.getElementById(wrapId);
+  if (!wrap) return;
+  const inner = document.getElementById(imgId);
+  const fb = document.getElementById(fbId);
+  wrap.classList.remove('bz-img-frame');
+  if (wrap.dataset.bzBorderClasses) {
+    wrap.classList.remove(...wrap.dataset.bzBorderClasses.split(' ').filter(Boolean));
+    delete wrap.dataset.bzBorderClasses;
+  }
+  wrap.querySelectorAll(':scope > .bz-frame-overlay, :scope > .bz-orn, :scope > .bz-dot-l, :scope > .bz-dot-b').forEach(n => n.remove());
+  wrap.removeAttribute('style');
+  if (inner) inner.classList.remove('bz-av-inner');
+  if (fb) fb.classList.remove('bz-fb');
+
+  const code = (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('border') : '';
+  if (!code) return;
+  const imgUrl = getBorderImgUrl(code);
+  if (imgUrl) {
+    wrap.classList.add('bz-img-frame');
+    if (inner) inner.classList.add('bz-av-inner');
+    if (fb) fb.classList.add('bz-fb');
+    const ov = document.createElement('img');
+    ov.src = imgUrl;
+    ov.alt = '';
+    ov.className = 'bz-frame-overlay';
+    wrap.appendChild(ov);
+    return;
+  }
+  const pSlug = getPresetSlug(code);
+  if (pSlug) {
+    const cls = `bz-frame bz-frame-${pSlug}`;
+    cls.split(' ').forEach(c => wrap.classList.add(c));
+    wrap.dataset.bzBorderClasses = cls;
+    wrap.insertAdjacentHTML('beforeend', renderPresetOrnaments(pSlug));
+    return;
+  }
+  if (typeof isFullCssBlock === 'function' && isFullCssBlock(code)) {
+    const dyn = ensureShopCssInjected(code);
+    if (dyn) {
+      wrap.classList.add(dyn);
+      wrap.dataset.bzBorderClasses = dyn;
+    }
+    return;
+  }
+  if (typeof sanitizeCssCode === 'function') {
+    const css = sanitizeCssCode(code);
+    if (css) wrap.setAttribute('style', css);
+  }
+}
+
+function updateAvatarBorders() {
+  applyAvatarBorder('headerAvatarWrap', 'headerAvatarImg', 'headerAvatarFallback');
+  applyAvatarBorder('pmAvatarWrap', 'pmAvatarImg', 'pmAvatarFallback');
+}
+
 function updateHeaderUserUI() {
   const user = loadAuthUser();
   const roleObj = loadUserRole();
@@ -2120,6 +2176,7 @@ function updateHeaderUserUI() {
     if (profBtn) { profBtn.classList.add('hidden'); profBtn.classList.remove('flex'); }
     if (authBtnText) authBtnText.textContent = 'Masuk';
   }
+  updateAvatarBorders();
 }
 
 function renderAvatarGrid() {
@@ -2176,6 +2233,7 @@ function openProfileMenuModal() {
   if (dn) dn.textContent = user.display_name || user.username;
   if (un) un.textContent = `@${user.username}`;
   if (rb) rb.textContent = roleObj.roleName || 'Gratis';
+  updateAvatarBorders();
   const m = document.getElementById('profileMenuModal');
   if (m) m.classList.remove('hidden');
   refreshIcons();
@@ -4109,6 +4167,7 @@ async function fetchWalletAndShop() {
     } catch (e) {}
   }
   renderShopItems();
+  updateAvatarBorders();
 }
 
 function renderShopItems() {
@@ -4355,6 +4414,7 @@ function setupSaldoShop() {
           walletState.equipped_other = res.equipped_other || '';
           saveWalletLocal();
           renderShopItems();
+          updateAvatarBorders();
           showShopFeedback(itemId ? 'Item berhasil dipakai di Chat Global!' : 'Item dilepas.', true);
         } else {
           showShopFeedback(res?.error || 'Gagal memperbarui item.', false);

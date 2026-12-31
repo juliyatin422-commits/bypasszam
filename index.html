@@ -24,7 +24,7 @@
       },
     };
   </script>
-  <link rel="stylesheet" href="style.css?v=27" />
+  <link rel="stylesheet" href="style.css?v=28" />
 </head>
 <body class="relative theme-glass">
   <!-- Background -->
@@ -133,9 +133,11 @@
           </span>
         </div>
         <button id="headerProfileBtn" type="button" class="hidden items-center gap-2.5 min-w-0 rounded-full pl-1 pr-3 py-1 glass-soft hover:bg-white/15 transition">
-          <img id="headerAvatarImg" src="" alt="Foto Profil" class="w-8 h-8 rounded-full object-cover border border-white/70 shrink-0 hidden" />
-          <div id="headerAvatarFallback" class="w-8 h-8 rounded-full bg-white/20 border border-white/50 flex items-center justify-center text-xs font-bold text-white shrink-0">U</div>
-          <span class="text-sm font-semibold text-white truncate max-w-[170px] sm:max-w-[260px]">hai👋<span id="headerUsername">user</span></span>
+          <div id="headerAvatarWrap" class="relative w-8 h-8 shrink-0 flex items-center justify-center rounded-full">
+            <img id="headerAvatarImg" src="" alt="Foto Profil" class="w-full h-full rounded-full object-cover border border-white/70 hidden" />
+            <div id="headerAvatarFallback" class="w-full h-full rounded-full bg-white/20 border border-white/50 flex items-center justify-center text-xs font-bold text-white">U</div>
+          </div>
+          <span class="text-sm font-semibold text-white truncate max-w-[170px] sm:max-w-[260px]"><span id="headerUsername">user</span></span>
         </button>
       </div>
 
@@ -776,8 +778,10 @@
       <button id="closeProfileMenuBtn" type="button" class="ml-auto mb-1 w-8 h-8 rounded-full bg-white/15 border border-white/30 flex items-center justify-center text-white hover:bg-white/25 transition">
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
-      <img id="pmAvatarImg" src="" alt="Profil" class="w-20 h-20 mx-auto rounded-full object-cover border-2 border-white shadow-[0_0_24px_rgba(255,255,255,0.28)] hidden" />
-      <div id="pmAvatarFallback" class="w-20 h-20 mx-auto rounded-full bg-white/15 border-2 border-white/70 flex items-center justify-center text-xl font-bold text-white">U</div>
+      <div id="pmAvatarWrap" class="relative w-20 h-20 mx-auto flex items-center justify-center rounded-full">
+        <img id="pmAvatarImg" src="" alt="Profil" class="w-full h-full rounded-full object-cover border-2 border-white shadow-[0_0_24px_rgba(255,255,255,0.28)] hidden" />
+        <div id="pmAvatarFallback" class="w-full h-full rounded-full bg-white/15 border-2 border-white/70 flex items-center justify-center text-xl font-bold text-white">U</div>
+      </div>
       <div id="pmDisplayName" class="text-lg font-bold text-white mt-3">User</div>
       <div id="pmUsername" class="text-xs text-white/75">@username</div>
       <div id="pmRoleBadge" class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-white/15 border border-white/35 text-white mt-2.5">Gratis</div>
@@ -859,6 +863,6 @@
     <img id="chatLightboxImg" src="" alt="Gambar" class="max-w-[94vw] max-h-[84vh] rounded-2xl border border-white/30 shadow-2xl object-contain" />
   </div>
 
-  <script src="script.js?v=40"></script>
+  <script src="script.js?v=41"></script>
 </body>
 </html>
