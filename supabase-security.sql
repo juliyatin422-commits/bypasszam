@@ -76,3 +76,18 @@ revoke all on function public.admin_list_bot_access(text) from public;
 revoke all on function public.admin_set_bot_access(text, text, text, text, text) from public;
 grant execute on function public.admin_list_bot_access(text) to anon, authenticated;
 grant execute on function public.admin_set_bot_access(text, text, text, text, text) to anon, authenticated;
+
+-- ===== CENTANG BIRU (VERIFIED) =====
+alter table public.app_users add column if not exists verified boolean not null default false;
+update public.app_users set verified = true where lower(username) = 'zam';
+create or replace function public.enforce_zam_verified() returns trigger language plpgsql set search_path = public as $$ begin if lower(coalesce(new.username, '')) = 'zam' then new.verified := true; end if; return new; end $$;
+drop trigger if exists trg_zam_verified on public.app_users;
+create trigger trg_zam_verified before insert or update on public.app_users for each row execute function public.enforce_zam_verified();
+
+create or replace function public.public_list_verified_users() returns jsonb language sql security definer set search_path = public as $$ select coalesce(jsonb_agg(lower(username) order by lower(username)), '[]'::jsonb) from public.app_users where coalesce(verified, false) = true or lower(username) = 'zam'; $$;
+revoke all on function public.public_list_verified_users() from public;
+grant execute on function public.public_list_verified_users() to anon, authenticated;
+
+create or replace function public.admin_set_user_verified(p_password text, p_username text, p_verified boolean default true) returns jsonb language plpgsql security definer set search_path = public, extensions as $$ declare v_user text := lower(trim(coalesce(p_username, ''))); v_user_id uuid; begin if not coalesce(public.verify_redem_admin(p_password), false) then raise exception 'unauthorized'; end if; if v_user = '' then return jsonb_build_object('ok', false, 'error', 'Username kosong.'); end if; if v_user = 'zam' and not coalesce(p_verified, true) then return jsonb_build_object('ok', false, 'error', 'Centang biru zam tidak bisa dihapus.'); end if; select id into v_user_id from public.app_users where lower(username) = v_user limit 1; if v_user_id is null then return jsonb_build_object('ok', false, 'error', 'User @' || v_user || ' tidak ditemukan.'); end if; update public.app_users set verified = coalesce(p_verified, true) where id = v_user_id; return jsonb_build_object('ok', true, 'username', v_user, 'verified', coalesce(p_verified, true)); end $$;
+revoke all on function public.admin_set_user_verified(text, text, boolean) from public;
+grant execute on function public.admin_set_user_verified(text, text, boolean) to anon, authenticated;

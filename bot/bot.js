@@ -330,6 +330,18 @@ async function getRoles() {
   return Array.isArray(data) ? data : [];
 }
 
+async function getVerifiedUsernames() {
+  const set = new Set(['zam']);
+  try {
+    const rows = await sbRpc('public_list_verified_users', {});
+    for (const u of Array.isArray(rows) ? rows : []) {
+      const name = String(u || '').toLowerCase().trim();
+      if (name) set.add(name);
+    }
+  } catch (e) {}
+  return set;
+}
+
 // ---------------------------------------------------------------------------
 // AI + Agent terminal
 // ---------------------------------------------------------------------------
@@ -1821,10 +1833,12 @@ async function renderUsers(query = '') {
       )
     : users;
   if (!filtered.length) return '👥 Tidak ada user yang cocok.';
+  const verifiedSet = await getVerifiedUsernames();
   const shown = filtered.slice(0, 30);
   const lines = shown.map((u, i) => {
     const active = u.is_active !== false;
-    return `${i + 1}. @${u.username} — ${roleLabel([], u.role || 'gratis')} • ${active ? 'Aktif' : 'Nonaktif'}`;
+    const blue = verifiedSet.has(String(u.username || '').toLowerCase()) ? ' ☑️' : '';
+    return `${i + 1}. @${u.username}${blue} — ${roleLabel([], u.role || 'gratis')} • ${active ? 'Aktif' : 'Nonaktif'}`;
   });
   const more = filtered.length > shown.length ? `\n... dan ${filtered.length - shown.length} user lain.` : '';
   return `👥 DAFTAR USER (${filtered.length} dari ${users.length})\n\n${lines.join('\n')}${more}`;
@@ -1904,6 +1918,8 @@ async function handleCommand(chatId, text, firstName) {
         '/users [cari] — lihat/cari user\n' +
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
+        '/centang <username> — beri centang biru\n' +
+        '/uncentang <username> — hapus centang biru\n' +
         '/toggleuser <username> — aktif/nonaktif\n' +
         '/hapususer <username>\n' +
         '/ban <username> [durasi] [alasan] — ban user (IP ikut diban bila tercatat)\n' +
@@ -2282,6 +2298,40 @@ async function handleCommand(chatId, text, firstName) {
     }
     setPending(chatId, 'user_add', 'username', {});
     await send(chatId, '➕ BUAT AKUN\n\nLangkah 1/3: kirim username (minimal 3 karakter).');
+    return;
+  }
+  if (cmd === '/centang' || cmd === '/verif' || cmd === '/uncentang' || cmd === '/unverif') {
+    const wantVerified = !['/uncentang', '/unverif'].includes(cmd);
+    const raw = args[0] || '';
+    if (!raw) {
+      await send(chatId, `Format: ${cmd} <username>\nContoh: ${cmd} budi`);
+      return;
+    }
+    try {
+      const user = await findUser(raw);
+      if (!user) {
+        await send(chatId, `❌ User "${raw}" tidak ditemukan.`);
+        return;
+      }
+      const res = await sbAdminRpc('admin_set_user_verified', {
+        p_username: user.username,
+        p_verified: wantVerified,
+      });
+      if (res && res.ok === false) throw new Error(res.error || res.message || 'Ditolak server');
+      await send(
+        chatId,
+        wantVerified
+          ? `☑️ Centang biru diberikan ke @${user.username}.`
+          : `✅ Centang biru @${user.username} dihapus.`,
+      );
+    } catch (e) {
+      const m = String(e?.message || e || '');
+      if (/admin_set_user_verified|public_list_verified_users|verified|schema cache|does not exist|Could not find/i.test(m)) {
+        await send(chatId, '❌ Fitur centang biru belum aktif. Jalankan supabase-security.sql di SQL Editor Supabase.');
+      } else {
+        await send(chatId, `❌ Gagal mengubah centang biru: ${m}`);
+      }
+    }
     return;
   }
   if (cmd === '/setrole') {

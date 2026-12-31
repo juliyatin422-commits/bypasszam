@@ -5,7 +5,7 @@ bypasszam.web.id (nama situs: bypasszamz) adalah website tools "Link Bypass & De
 ## Halaman website
 - `/` (index.html): halaman utama. Berisi daftar tools, form bypass link, login/daftar akun, redeem kode, saldo (wallet), toko item (shop), stiker WA, chat global, dan riwayat sesi.
 - `/setadminredem`: panel admin redeem. Login pakai password admin website. Bisa membuat kode redeem role (durasi permanen/jam/hari, batas pakai), kode saldo (reward saldo Rp), daftar dan hapus kode, tambah/hapus role, dan ubah password admin.
-- `/setadminuser`: panel admin user. Lihat dan cari user, ubah role, aktif/nonaktifkan user, hapus user, kelola stiker global.
+- `/setadminuser`: panel admin user. Lihat dan cari user, ubah role, beri/hapus centang biru, aktif/nonaktifkan user, hapus user, kelola stiker global. Username `zam` otomatis punya centang biru di website (header, profil, chat, panel admin). Bot juga bisa memberi centang biru lewat `/centang <username>` dan mencabutnya lewat `/uncentang <username>`.
 - `/setadminzam`: panel konfigurasi. Lihat dan ubah API key zapi.ink dan proxy URL. Data disimpan di tabel `app_config` Supabase.
 
 ## Tools
@@ -28,4 +28,4 @@ Tools dikelompokkan per kategori: gambar (Remove Background, HD/Upscale, Remini 
 ## Teknologi
 - Website statis (HTML/CSS/JS) di GitHub Pages, domain bypasszam.web.id.
 - Database dan login memakai Supabase (RPC function).
-- Bot Telegram resmi: @Zamxxczbot. Perintah bot: /start (banner + tombol), kirim kode akses langsung (tanpa /login) untuk terhubung sebagai admin, /setadminredem, /setadminuser, /setadminzam (panel admin), /ai (tanya AI; admin bisa minta AI membuat kode redeem role atau kode saldo), /agent (agent terminal, khusus admin), /help. Akses bot dikelola pemilik (chat id 9045576850) dengan /tambahakses, /banakses, /unbanakses, dan /akses.
+- Bot Telegram resmi: @Zamxxczbot. Perintah bot: /start (banner + tombol), kirim kode akses langsung (tanpa /login) untuk terhubung sebagai admin, /setadminredem, /setadminuser, /setadminzam (panel admin), /ai (tanya AI; admin bisa minta AI membuat kode redeem role atau kode saldo), /agent (agent terminal, khusus admin), /help. Akses bot dikelola pemilik (chat id 9045576850) dengan /tambahakses, /banakses, /unbanakses, dan /akses. Centang biru dikelola dengan /centang dan /uncentang.

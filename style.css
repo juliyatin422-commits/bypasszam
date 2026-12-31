@@ -917,6 +917,21 @@ body.theme-liquid .chat-shell {
 }
 
 /* Tiered Role Pill Badges */
+.bz-verified {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+  line-height: 0;
+  margin-left: 3px;
+  filter: drop-shadow(0 0 4px rgba(29, 155, 240, 0.55));
+}
+.bz-verified svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
 .chat-role-badge {
   font-size: 9px;
   font-weight: 700;

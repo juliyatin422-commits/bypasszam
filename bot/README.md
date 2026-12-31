@@ -7,7 +7,8 @@ Bot admin untuk website bypasszam.web.id. Bot memakai Supabase yang sama dengan 
 - `/start` — kirim banner video + tombol ke website.
 - Kirim kode akses langsung (tanpa `/login`) — terhubung sebagai admin bot. Kode diatur lewat secret `ADMIN_PASSWORD`.
 - `/setadminredem` — panel redeem: buat kode redeem role, buat kode saldo, daftar kode, hapus kode, kelola role, ubah password admin website.
-- `/setadminuser` — panel user: lihat/cari user, buat akun, ubah role, aktif/nonaktif, hapus user.
+- `/setadminuser` — panel user: lihat/cari user, buat akun, ubah role, centang biru, aktif/nonaktif, hapus user.
+- `/centang <username>` — beri centang biru ke user; `/uncentang <username>` — hapus centang biru. Username `zam` selalu punya centang biru otomatis.
 - `/setadminzam` — panel konfigurasi: lihat/ubah API key dan proxy URL.
 - `/help` — daftar semua perintah.
 

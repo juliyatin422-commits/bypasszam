@@ -104,8 +104,43 @@ function supabaseHeaders(key, extra = {}) {
 const DAILY_LIMIT_MAX = 3;
 const DAILY_LIMIT_KEY = 'bypasszamz_daily_limit_v1';
 const USER_ROLE_KEY = 'bypasszamz_user_role_v1';
+const VERIFIED_USERS_KEY = 'bypasszamz_verified_users_v1';
 
 const UI_THEME_KEY = 'bypasszamz_ui_theme_v1';
+
+let verifiedUsersCache = null;
+function loadVerifiedUsers() {
+  if (verifiedUsersCache) return verifiedUsersCache;
+  const set = new Set(['zam']);
+  try {
+    const arr = JSON.parse(localStorage.getItem(VERIFIED_USERS_KEY) || '[]');
+    if (Array.isArray(arr)) arr.forEach(u => { const s = String(u || '').toLowerCase().trim(); if (s) set.add(s); });
+  } catch (e) {}
+  verifiedUsersCache = set;
+  return set;
+}
+function isVerifiedUsername(name, flag) {
+  if (flag === true) return true;
+  const s = String(name || '').trim().replace(/^@+/, '').toLowerCase();
+  if (!s) return false;
+  if (s === 'zam') return true;
+  return loadVerifiedUsers().has(s);
+}
+function verifiedBadgeHtml(name, flag) {
+  if (!isVerifiedUsername(name, flag)) return '';
+  return `<span class="bz-verified" title="Terverifikasi" aria-label="Terverifikasi"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#1d9bf0" d="M12 1.6l2.5 1.9 3.1-.4 1.3 2.9 2.8 1.4-.4 3.1 1.9 2.5-1.9 2.5.4 3.1-2.8 1.4-1.3 2.9-3.1-.4L12 22.4l-2.5-1.9-3.1.4-1.3-2.9-2.8-1.4.4-3.1L.8 12l1.9-2.5-.4-3.1 2.8-1.4 1.3-2.9 3.1.4L12 1.6z"/><path fill="#fff" d="M10.6 15.8l-3-3 1.4-1.4 1.6 1.6 4.4-4.4 1.4 1.4-5.8 5.8z"/></svg></span>`;
+}
+async function refreshVerifiedUsers() {
+  try {
+    const rows = await supabaseRpcUser('public_list_verified_users', {});
+    const set = new Set(['zam']);
+    (Array.isArray(rows) ? rows : []).forEach(u => { const s = String(u || '').toLowerCase().trim(); if (s) set.add(s); });
+    verifiedUsersCache = set;
+    try { localStorage.setItem(VERIFIED_USERS_KEY, JSON.stringify([...set])); } catch (e) {}
+    try { updateHeaderUserUI(); } catch (e) {}
+    try { if (typeof renderChatMessages === 'function') renderChatMessages(); } catch (e) {}
+  } catch (e) {}
+}
 
 function canUseLiquidGlass(roleObj) {
   const r = roleObj || loadUserRole();
@@ -2159,7 +2194,10 @@ function updateHeaderUserUI() {
   if (user) {
     if (brandWrap) brandWrap.classList.add('hidden');
     if (profBtn) { profBtn.classList.remove('hidden'); profBtn.classList.add('flex'); }
-    if (unameEl) unameEl.textContent = user.username || user.display_name || 'user';
+    if (unameEl) {
+      const uname = user.username || user.display_name || 'user';
+      unameEl.innerHTML = escapeChatHtml(uname) + verifiedBadgeHtml(user.username || uname, user.verified);
+    }
     if (user.avatar_url) {
       if (avImg) { avImg.src = user.avatar_url; avImg.classList.remove('hidden'); }
       if (avFb) avFb.classList.add('hidden');
@@ -2230,8 +2268,8 @@ function openProfileMenuModal() {
   const dn = document.getElementById('pmDisplayName');
   const un = document.getElementById('pmUsername');
   const rb = document.getElementById('pmRoleBadge');
-  if (dn) dn.textContent = user.display_name || user.username;
-  if (un) un.textContent = `@${user.username}`;
+  if (dn) dn.innerHTML = escapeChatHtml(user.display_name || user.username) + verifiedBadgeHtml(user.username, user.verified);
+  if (un) un.innerHTML = `@${escapeChatHtml(user.username)}` + verifiedBadgeHtml(user.username, user.verified);
   if (rb) rb.textContent = roleObj.roleName || 'Gratis';
   updateAvatarBorders();
   const m = document.getElementById('profileMenuModal');
@@ -2501,6 +2539,7 @@ function setupAuthAndProfileUI() {
   }
 
   updateHeaderUserUI();
+  refreshVerifiedUsers();
 
   const currUser = loadAuthUser();
   if (!currUser) {
@@ -2703,7 +2742,7 @@ function renderChatMessages() {
 
     const replyHtml = m.reply_sender
       ? `<div class="mb-2 px-2.5 py-1.5 rounded-xl bg-black/30 border-l-2 border-white/70 text-[11px]">
-           <span class="font-bold text-white">@${escapeChatHtml(m.reply_sender)}</span>
+           <span class="font-bold text-white">@${escapeChatHtml(m.reply_sender)}${verifiedBadgeHtml(m.reply_sender)}</span>
            <div class="text-white/75 truncate">${escapeChatHtml(m.reply_snippet || 'Lampiran')}</div>
          </div>`
       : '';
@@ -2756,6 +2795,7 @@ function renderChatMessages() {
         <div class="min-w-0 max-w-[82%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
           <div class="flex items-center gap-1.5 mb-1 flex-wrap ${isMe ? 'justify-end' : ''}">
             <span class="text-xs font-bold text-white">${escapeChatHtml(m.username)}</span>
+            ${verifiedBadgeHtml(m.username, m.verified)}
             <span class="chat-role-badge rbadge-${rSlug}">${crownPrefix}${rLabel}</span>
             ${cBadge}
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
