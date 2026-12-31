@@ -1539,12 +1539,13 @@ async function advanceWizard(chatId, st, text) {
       }
       st.data.price = price;
       st.step = 'code';
-      const hint =
+      const textHint =
         st.data.category === 'lainnya'
           ? 'kirim teks badge (contoh: 👑 VIP)'
           : st.data.category === 'border'
-            ? 'kirim kode CSS, ATAU kirim foto/GIF border (bisa juga file .gif dari Telegram)'
-            : 'kirim kode CSS (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)';
+            ? 'kirim kode CSS border (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)'
+            : 'kirim kode CSS bubble (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)';
+      const hint = `${textHint}, ATAU kirim foto/GIF (bisa juga file .gif dari Telegram)`;
       await send(chatId, `Harga: Rp ${price.toLocaleString('id-ID')}\n\nLangkah 4/5: ${hint}`);
       return;
     }
@@ -3386,13 +3387,9 @@ async function handleShopCodeMedia(chatId, st, msg) {
     await send(chatId, '❌ Kirim foto, GIF, atau file gambar.');
     return;
   }
-  if (st.data.category !== 'border') {
-    await send(chatId, '❌ Gambar/GIF hanya untuk item Border PP. Untuk Bubble Chat / Lainnya kirim teks kode atau ketik /batal.');
-    return;
-  }
   st.data.code = media.code;
   st.step = 'desc';
-  await send(chatId, `✅ Gambar/GIF border diterima (${Math.round(media.bytes / 1024)} KB).\n\nLangkah 5/5: kirim deskripsi singkat item (ketik - untuk kosong).`);
+  await send(chatId, `✅ Gambar/GIF diterima (${Math.round(media.bytes / 1024)} KB).\n\nLangkah 5/5: kirim deskripsi singkat item (ketik - untuk kosong).`);
 }
 
 async function handleUpdate(update) {

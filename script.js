@@ -2647,11 +2647,15 @@ function renderChatMessages() {
 
     const pSlug = getPresetSlug(m.border_code);
     const imgBorderUrl = getBorderImgUrl(m.border_code);
+    const imgBubbleUrl = (!isStickerMsg && typeof getBorderImgUrl === 'function') ? getBorderImgUrl(m.bubble_code) : '';
     const dynBorderCls = (!pSlug && !imgBorderUrl && isFullCssBlock(m.border_code)) ? ensureShopCssInjected(m.border_code) : '';
-    const dynBubbleCls = (!isStickerMsg && isFullCssBlock(m.bubble_code)) ? ensureShopCssInjected(m.bubble_code) : '';
-    const cBorder = (!pSlug && !imgBorderUrl && !dynBorderCls && m.border_code) ? sanitizeCssCode(m.border_code) : '';
-    const cBubble = (!isStickerMsg && !dynBubbleCls && m.bubble_code) ? sanitizeCssCode(m.bubble_code) : '';
-    const cBadge = m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '';
+    const dynBubbleCls = (!isStickerMsg && !imgBubbleUrl && isFullCssBlock(m.bubble_code)) ? ensureShopCssInjected(m.bubble_code) : '';
+    const cBorder = (!pSlug && !imgBorderUrl && !dynBorderCls && m.border_code && !String(m.border_code).trim().toLowerCase().startsWith('img:')) ? sanitizeCssCode(m.border_code) : '';
+    const cBubble = (!isStickerMsg && !imgBubbleUrl && !dynBubbleCls && m.bubble_code && !String(m.bubble_code).trim().toLowerCase().startsWith('img:')) ? sanitizeCssCode(m.bubble_code) : '';
+    const imgBadgeUrl = m.badge_text ? getBorderImgUrl(m.badge_text) : '';
+    const cBadge = imgBadgeUrl
+      ? `<img src="${escapeChatHtml(imgBadgeUrl)}" alt="" class="custom-badge-img" />`
+      : (m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '');
     const avWrapCls = imgBorderUrl
       ? 'role-avatar-wrap bz-img-frame'
       : (dynBorderCls ? `role-avatar-wrap ${escapeChatHtml(dynBorderCls)}` : (pSlug ? `role-avatar-wrap bz-frame bz-frame-${pSlug}` : `role-avatar-wrap role-ring-${rSlug}`));
@@ -2671,7 +2675,7 @@ function renderChatMessages() {
             ${cBadge}
             <span class="text-[10px] text-white/55">${formatChatTime(m.created_at)}</span>
           </div>
-          <div class="chat-bubble bubble-${rSlug} ${dynBubbleCls ? escapeChatHtml(dynBubbleCls) : ''} ${isStickerMsg ? 'is-sticker' : ''}" ${cBubble ? `style="${escapeChatHtml(cBubble)}"` : ''}>
+          <div class="chat-bubble bubble-${rSlug} ${imgBubbleUrl ? 'bz-bubble-img' : ''} ${dynBubbleCls ? escapeChatHtml(dynBubbleCls) : ''} ${isStickerMsg ? 'is-sticker' : ''}" ${imgBubbleUrl ? `style="background-image:url('${escapeChatHtml(imgBubbleUrl)}');"` : (cBubble ? `style="${escapeChatHtml(cBubble)}"` : '')}>
             ${replyHtml}
             ${textHtml}
             ${imgHtml}
@@ -4065,7 +4069,9 @@ function renderShopItems() {
     const bpSlug = it.category === 'border' ? getPresetSlug(it.code) : '';
     const bpImg = it.category === 'border' ? getBorderImgUrl(it.code) : '';
     const bpDyn = (it.category === 'border' && !bpSlug && !bpImg && isFullCssBlock(it.code)) ? ensureShopCssInjected(it.code) : '';
-    const bbDyn = (it.category === 'bubble' && isFullCssBlock(it.code)) ? ensureShopCssInjected(it.code) : '';
+    const bbImg = it.category === 'bubble' ? getBorderImgUrl(it.code) : '';
+    const bbDyn = (it.category === 'bubble' && !bbImg && isFullCssBlock(it.code)) ? ensureShopCssInjected(it.code) : '';
+    const othImg = it.category === 'lainnya' ? getBorderImgUrl(it.code) : '';
     const previewHtml = it.category === 'border'
       ? (bpImg
           ? `<div class="w-12 h-12 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-img-frame"><span class="bz-fb bg-black/90 rounded-full flex items-center justify-center">ZA</span><img src="${escapeChatHtml(bpImg)}" alt="" class="bz-frame-overlay" /></div>`
@@ -4075,10 +4081,14 @@ function renderShopItems() {
             ? `<div class="w-12 h-12 rounded-full bg-black/80 flex items-center justify-center text-xs font-bold text-white shrink-0 mx-1 my-1 bz-frame bz-frame-${bpSlug}"><span class="bz-fb w-full h-full flex items-center justify-center bg-black/90 rounded-full">ZA</span>${renderPresetOrnaments(bpSlug)}</div>`
           : `<div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xs font-bold text-white shrink-0" style="${escapeChatHtml(safe)}">ZA</div>`)
       : it.category === 'bubble'
-        ? (bbDyn
-            ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate ${escapeChatHtml(bbDyn)}">Halo chat!</div>`
-            : `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`)
-        : `<span class="custom-badge-pill">${escapeChatHtml(String(it.code || '').slice(0, 22))}</span>`;
+        ? (bbImg
+            ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate bz-bubble-img" style="background-image:url('${escapeChatHtml(bbImg)}');">Halo chat!</div>`
+            : bbDyn
+              ? `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate ${escapeChatHtml(bbDyn)}">Halo chat!</div>`
+              : `<div class="px-3 py-1.5 rounded-2xl text-[11px] text-white max-w-full truncate" style="${escapeChatHtml(safe)}">Halo chat!</div>`)
+        : othImg
+          ? `<img src="${escapeChatHtml(othImg)}" alt="" class="custom-badge-img" />`
+          : `<span class="custom-badge-pill">${escapeChatHtml(String(it.code || '').slice(0, 22))}</span>`;
 
     const btnHtml = isEquipped
       ? `<button type="button" data-equip-cat="${it.category}" data-equip-id="" class="w-full h-9 rounded-xl bg-white/15 border border-white/30 text-white text-xs font-bold hover:bg-white/25 transition">Lepas</button>`
