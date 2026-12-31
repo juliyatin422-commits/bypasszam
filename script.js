@@ -681,6 +681,27 @@ async function loadRuntimeApiKey() {
     }
   } catch (e) {}
 
+  // Ambil konfigurasi terbaru dari database (hasil /setapikey dan /setproxy di bot)
+  try {
+    const dbUrl = cleanSupabaseUrl(runtimeSupabaseUrl);
+    if (dbUrl && runtimeSupabaseKey) {
+      const r = await fetch(`${dbUrl}/rest/v1/rpc/public_get_config`, {
+        method: 'POST',
+        headers: supabaseHeaders(runtimeSupabaseKey, { 'Content-Type': 'application/json' }),
+        body: '{}'
+      });
+      if (r.ok) {
+        const dbCfg = await r.json();
+        if (dbCfg && typeof dbCfg.api_key === 'string' && dbCfg.api_key.trim()) {
+          runtimeApiKey = dbCfg.api_key.trim();
+        }
+        if (dbCfg && typeof dbCfg.proxy_url === 'string') {
+          runtimeProxyUrl = dbCfg.proxy_url.trim().replace(/\/+$/, '');
+        }
+      }
+    }
+  } catch (e) {}
+
   // 2) Allow browser-saved Supabase credentials if config.json leaves them blank
   try {
     if (!runtimeSupabaseUrl) {
