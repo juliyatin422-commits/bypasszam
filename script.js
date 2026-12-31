@@ -54,6 +54,92 @@ function getBorderImgUrl(code) {
   return '';
 }
 
+// Ukur lubang transparan border agar bingkai pas dengan sisi foto profil
+const _borderFitCache = new Map();
+function borderFitKey(url) {
+  const s = String(url || '');
+  return s.length + '|' + s.slice(0, 80) + '|' + s.slice(-80);
+}
+function applyBorderFitToImg(img, fit) {
+  if (!img) return;
+  img.style.setProperty('--bz-img-fit', String(fit));
+}
+function refreshBorderOverlays(url, fit) {
+  if (typeof document === 'undefined') return;
+  const key = borderFitKey(url);
+  document.querySelectorAll('img.bz-frame-overlay').forEach(img => {
+    if (img.dataset.bzFitKey === key || img.getAttribute('src') === url) {
+      img.dataset.bzFitKey = key;
+      applyBorderFitToImg(img, fit);
+    }
+  });
+}
+function measureBorderFit(url) {
+  const key = borderFitKey(url);
+  if (_borderFitCache.has(key)) return _borderFitCache.get(key);
+  _borderFitCache.set(key, 1.65);
+  try {
+    const probe = new Image();
+    probe.crossOrigin = 'anonymous';
+    probe.onload = () => {
+      let fit = 1.65;
+      try {
+        const size = 64;
+        const cv = document.createElement('canvas');
+        cv.width = size;
+        cv.height = size;
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(probe, 0, 0, size, size);
+        const data = ctx.getImageData(0, 0, size, size).data;
+        const alphaAt = (x, y) => {
+          const cx = Math.max(0, Math.min(size - 1, x));
+          const cy = Math.max(0, Math.min(size - 1, y));
+          return data[(cy * size + cx) * 4 + 3];
+        };
+        const c = size / 2;
+        if (alphaAt(Math.floor(c), Math.floor(c)) <= 24) {
+          const dists = [];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            let d = 0;
+            for (let i = 1; i < c; i++) {
+              if (alphaAt(Math.floor(c + dx * i), Math.floor(c + dy * i)) > 24) { d = i; break; }
+            }
+            if (d > 0) dists.push(d);
+          }
+          if (dists.length) {
+            const holeRatio = (dists.reduce((a, b) => a + b, 0) / dists.length) / c;
+            if (holeRatio >= 0.25 && holeRatio <= 0.95) fit = Math.max(1, Math.min(2.5, 1 / holeRatio));
+          }
+        } else {
+          fit = 1;
+        }
+      } catch (e) {}
+      _borderFitCache.set(key, fit);
+      refreshBorderOverlays(url, fit);
+    };
+    probe.src = url;
+  } catch (e) {}
+  return 1.65;
+}
+function fitBorderOverlay(img) {
+  if (!img) return;
+  const src = img.getAttribute('src') || '';
+  if (!src) return;
+  const key = borderFitKey(src);
+  img.dataset.bzFitKey = key;
+  const cached = _borderFitCache.get(key);
+  if (cached != null) {
+    applyBorderFitToImg(img, cached);
+    return;
+  }
+  applyBorderFitToImg(img, measureBorderFit(src));
+}
+function fitBorderOverlaysIn(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('img.bz-frame-overlay').forEach(fitBorderOverlay);
+}
+
 
 const BZ_BORDER_PRESETS = {
   'tengkorak-neon': { top: '💀', bl: '🦴', br: '🦴', dots: true },
@@ -2166,6 +2252,7 @@ function applyAvatarBorder(wrapId, imgId, fbId) {
     ov.alt = '';
     ov.className = 'bz-frame-overlay';
     wrap.appendChild(ov);
+    fitBorderOverlay(ov);
     return;
   }
   const pSlug = getPresetSlug(code);
@@ -2193,6 +2280,8 @@ function applyAvatarBorder(wrapId, imgId, fbId) {
 function updateAvatarBorders() {
   applyAvatarBorder('headerAvatarWrap', 'headerAvatarImg', 'headerAvatarFallback');
   applyAvatarBorder('pmAvatarWrap', 'pmAvatarImg', 'pmAvatarFallback');
+  applyAvatarBorder('avatarPreviewWrap', 'avatarPreviewImg', 'avatarPreviewFallback');
+  fitBorderOverlaysIn(document);
 }
 
 function updateHeaderUserUI() {
@@ -2250,6 +2339,7 @@ function openAvatarModal() {
   };
   renderAvatarGrid();
   setAvatarPreview(selectedAvatarDraft.url, user.display_name || user.username);
+  updateAvatarBorders();
   const m = document.getElementById('avatarModal');
   if (m) m.classList.remove('hidden');
   refreshIcons();
@@ -2828,6 +2918,7 @@ function renderChatMessages() {
     `;
   }).join('');
 
+  fitBorderOverlaysIn(box);
   chatRenderSig = chatMessagesSignature(chatMessagesData);
   if (wasNearBottom) {
     box.scrollTop = box.scrollHeight;
@@ -4318,6 +4409,7 @@ function renderShopItems() {
       </div>
     `;
   }).join('');
+  fitBorderOverlaysIn(grid);
 }
 
 function openShopModal(cat = 'limit') {

@@ -1205,6 +1205,8 @@ body.theme-liquid .chat-shell {
   width: 100%;
   height: 100%;
   border-radius: 9999px;
+  border: none !important;
+  box-shadow: none !important;
 }
 .bz-frame::before {
   content: '';
@@ -1335,14 +1337,16 @@ body.theme-liquid .chat-shell {
   height: 100%;
   border-radius: 9999px;
   object-fit: cover;
+  border: none !important;
+  box-shadow: none !important;
 }
 .bz-img-frame > img.bz-frame-overlay {
   position: absolute;
   z-index: 4;
   top: 50%;
   left: 50%;
-  width: calc(1% * var(--bz-frame-scale, 100));
-  height: calc(1% * var(--bz-frame-scale, 100));
+  width: calc(var(--bz-img-fit, 1.65) * 1% * var(--bz-frame-scale, 100));
+  height: calc(var(--bz-img-fit, 1.65) * 1% * var(--bz-frame-scale, 100));
   max-width: none !important;
   transform: translate(-50%, -50%);
   background: transparent !important;
