@@ -3262,7 +3262,7 @@ async function waResume() {
 // Update dispatcher
 // ---------------------------------------------------------------------------
 
-const SHOP_IMG_MAX_BYTES = 700 * 1024;
+const SHOP_IMG_MAX_BYTES = 10 * 1024 * 1024;
 
 async function tgDownloadBuffer(fileId) {
   const f = await tg('getFile', { file_id: fileId });
@@ -3365,12 +3365,12 @@ async function shopMediaToCode(msg) {
       throw new Error('Gagal mengubah GIF animasi. Kirim GIF lewat tombol "Kirim sebagai file" (dokumen .gif), atau kirim foto biasa.');
     }
     if (best.length > SHOP_IMG_MAX_BYTES) {
-      throw new Error(`GIF terlalu besar (${Math.round(best.length / 1024)} KB, maks 700 KB). Kirim GIF yang lebih kecil.`);
+      throw new Error(`GIF terlalu besar (${(best.length / 1048576).toFixed(1)} MB, maks 10 MB). Kirim GIF yang lebih kecil.`);
     }
     buf = best;
     mime = 'image/gif';
   } else if (buf.length > SHOP_IMG_MAX_BYTES) {
-    throw new Error(`Gambar terlalu besar (${Math.round(buf.length / 1024)} KB, maks 700 KB). Kirim gambar yang lebih kecil.`);
+    throw new Error(`Gambar terlalu besar (${(buf.length / 1048576).toFixed(1)} MB, maks 10 MB). Kirim gambar yang lebih kecil.`);
   }
   return { code: `img:data:${mime};base64,${buf.toString('base64')}`, bytes: buf.length };
 }

@@ -866,8 +866,8 @@
     // Upload border PNG/GIF langsung dari HP pakai tmpfiles.org (fallback litterbox.catbox.moe)
     async function uploadBorderToTmpFiles(file) {
       if (file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) {
-        if (file.size > 850 * 1024) {
-          throw new Error('Ukuran GIF terlalu besar (maks. 800 KB) agar tetap ringan di database.');
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('Ukuran GIF terlalu besar (maks. 10 MB).');
         }
         return await new Promise((resolve, reject) => {
           const r = new FileReader();
