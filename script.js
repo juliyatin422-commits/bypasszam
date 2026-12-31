@@ -2539,6 +2539,24 @@ if (typeof setupThemeSwitcher === 'function') {
 const LOCAL_CHAT_KEY = 'bypasszamz_local_chat_v1';
 var chatPollTimer = null;
 var chatMessagesData = [];
+var chatRefsMap = {};
+var chatLastCreatedAt = '';
+var chatRenderSig = '';
+var chatFetching = false;
+var chatLastFullSync = 0;
+var chatV2Supported = null;
+
+function resolveChatMedia(v) {
+  if (typeof v === 'string' && v.startsWith('ref:')) return chatRefsMap[v] || '';
+  return v || '';
+}
+
+function chatMessagesSignature(list) {
+  if (!Array.isArray(list) || !list.length) return '0';
+  const f = list[0] || {};
+  const l = list[list.length - 1] || {};
+  return `${list.length}|${f.id || ''}|${l.id || ''}|${l.created_at || ''}`;
+}
 var chatReplyTarget = null;
 var chatPendingImage = '';
 var chatMediaRecorder = null;
@@ -2608,7 +2626,16 @@ function renderChatMessages() {
     return;
   }
 
-  box.innerHTML = chatMessagesData.map(m => {
+  box.innerHTML = chatMessagesData.map(raw => {
+    const m = {
+      ...raw,
+      avatar_url: resolveChatMedia(raw.avatar_url),
+      image_url: resolveChatMedia(raw.image_url),
+      audio_url: resolveChatMedia(raw.audio_url),
+      border_code: resolveChatMedia(raw.border_code),
+      bubble_code: resolveChatMedia(raw.bubble_code),
+      badge_text: resolveChatMedia(raw.badge_text)
+    };
     const isMe = me && (m.user_id === me.id || m.username === me.username);
     const rSlug = String(m.username || '').toLowerCase() === 'zam' ? 'developer' : normalizeRoleSlug(m.role);
     const rLabel = getRoleDisplayLabel(rSlug);
@@ -2690,6 +2717,7 @@ function renderChatMessages() {
     `;
   }).join('');
 
+  chatRenderSig = chatMessagesSignature(chatMessagesData);
   if (wasNearBottom) {
     box.scrollTop = box.scrollHeight;
   }
@@ -2697,20 +2725,84 @@ function renderChatMessages() {
 
 async function fetchGlobalChat(scrollToBottom = false) {
   const statusEl = document.getElementById('chatStatusSub');
+  if (chatFetching) return;
+  chatFetching = true;
   try {
-    const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
-    if (Array.isArray(res)) {
-      chatMessagesData = res;
-      if (statusEl) statusEl.textContent = `Online • ${res.length} pesan`;
+    const now = Date.now();
+    const hasData = chatMessagesData.length > 0 && !!chatLastCreatedAt;
+    const wantIncremental = chatV2Supported !== false && hasData && !scrollToBottom && (now - chatLastFullSync < 60000);
+    let changed = false;
+    let loaded = false;
+    if (wantIncremental) {
+      const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 80, p_after: chatLastCreatedAt });
+      if (res && Array.isArray(res.messages)) {
+        if (res.refs) chatRefsMap = Object.assign({}, res.refs, chatRefsMap);
+        const seen = new Set(chatMessagesData.map(x => String(x.id)));
+        const fresh = res.messages.filter(x => !seen.has(String(x.id)));
+        if (fresh.length) {
+          chatMessagesData = chatMessagesData.concat(fresh);
+          changed = true;
+        }
+        loaded = true;
+      }
+    }
+    if (!loaded) {
+      if (chatV2Supported === false) {
+        if (!scrollToBottom && hasData && (now - chatLastFullSync < 12000)) {
+          return;
+        }
+        const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
+        if (Array.isArray(res)) {
+          chatMessagesData = res;
+          chatLastFullSync = now;
+          changed = chatMessagesSignature(chatMessagesData) !== chatRenderSig;
+          loaded = true;
+        }
+      } else {
+        try {
+          const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 80 });
+          if (res && Array.isArray(res.messages)) {
+            chatV2Supported = true;
+            chatRefsMap = res.refs || {};
+            chatMessagesData = res.messages;
+            chatLastFullSync = now;
+            changed = chatMessagesSignature(chatMessagesData) !== chatRenderSig;
+            loaded = true;
+          }
+        } catch (e) {
+          const msg = String((e && e.message) || '');
+          if (/could not find|does not exist|PGRST202|chat_list_messages_v2/i.test(msg)) {
+            chatV2Supported = false;
+            const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
+            if (Array.isArray(res)) {
+              chatMessagesData = res;
+              chatLastFullSync = now;
+              changed = chatMessagesSignature(chatMessagesData) !== chatRenderSig;
+              loaded = true;
+            }
+          } else {
+            throw e;
+          }
+        }
+      }
+    }
+    if (!loaded) throw new Error('Gagal memuat chat');
+    const last = chatMessagesData[chatMessagesData.length - 1];
+    if (last && last.created_at) chatLastCreatedAt = last.created_at;
+    if (changed) renderChatMessages();
+    if (statusEl) statusEl.textContent = `Online • ${chatMessagesData.length} pesan`;
+    if (scrollToBottom) {
+      const box = document.getElementById('chatMessages');
+      if (box) box.scrollTop = box.scrollHeight;
     }
   } catch (e) {
-    chatMessagesData = loadLocalChat();
+    if (!chatMessagesData.length) {
+      chatMessagesData = loadLocalChat();
+      renderChatMessages();
+    }
     if (statusEl) statusEl.textContent = chatMessagesData.length ? `${chatMessagesData.length} pesan` : 'Teks, gambar, voice & balas pesan';
-  }
-  renderChatMessages();
-  if (scrollToBottom) {
-    const box = document.getElementById('chatMessages');
-    if (box) box.scrollTop = box.scrollHeight;
+  } finally {
+    chatFetching = false;
   }
 }
 
@@ -2777,6 +2869,8 @@ async function sendGlobalChatMessage(audioUrl = '') {
     const res = await supabaseRpcUser('chat_send_message', payload);
     if (res && res.ok && res.row) {
       chatMessagesData.push(res.row);
+      if (res.row.created_at) chatLastCreatedAt = res.row.created_at;
+      if (res.row.created_at && Date.now() - chatLastFullSync > 60000) chatLastFullSync = Date.now();
     } else {
       await fetchGlobalChat(true);
     }
@@ -2989,6 +3083,8 @@ function setupGlobalChatUI() {
         } catch (err) {}
         chatMessagesData = chatMessagesData.filter(x => String(x.id) !== String(mid));
         saveLocalChat(chatMessagesData);
+        const lastRow = chatMessagesData[chatMessagesData.length - 1];
+        if (lastRow && lastRow.created_at) chatLastCreatedAt = lastRow.created_at;
         renderChatMessages();
       }
     });
