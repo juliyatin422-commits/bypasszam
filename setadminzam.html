@@ -292,6 +292,17 @@
         />
       </div>
 
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <label for="adminBorderScale" class="text-xs font-medium uppercase tracking-[0.16em] text-white/60">
+            Ukuran Border Avatar
+          </label>
+          <span id="adminBorderScaleVal" class="text-xs font-mono text-white/80">100%</span>
+        </div>
+        <input id="adminBorderScale" type="range" min="70" max="130" step="1" value="100" class="w-full accent-white" />
+        <p class="mt-1 text-[11px] text-white/40">Default 100% (normal). Kecilkan jika border PP terlihat terlalu lebar.</p>
+      </div>
+
       <div class="flex flex-wrap gap-2.5">
         <button id="saveGlobalBtn" type="button" class="btn-white px-5 py-3 rounded-2xl text-sm font-semibold flex items-center gap-2">
           <i data-lucide="globe" class="w-4 h-4"></i>
@@ -431,6 +442,9 @@
 
     const adminApiKey = document.getElementById('adminApiKey');
     const adminProxyUrl = document.getElementById('adminProxyUrl');
+    const adminBorderScale = document.getElementById('adminBorderScale');
+    const adminBorderScaleVal = document.getElementById('adminBorderScaleVal');
+    const BORDER_SCALE_KEY = 'bypasszamz_avatar_border_scale';
     const sbUrlInput = document.getElementById('sbUrlInput');
     const sbKeyInput = document.getElementById('sbKeyInput');
     const toggleSbBtn = document.getElementById('toggleSbBtn');
@@ -562,6 +576,7 @@
       return {
         apiKey: adminApiKey.value.trim(),
         proxyUrl: adminProxyUrl.value.trim().replace(/\/+$/, ''),
+        avatarBorderScale: Number(adminBorderScale.value) || 100,
         supabaseUrl: cleanSupabaseUrl(sbUrlInput.value),
         supabaseAnonKey: sbKeyInput.value.trim()
       };
@@ -572,6 +587,7 @@
       keyHint.textContent = val.length >= 10
         ? `Preview: ${val.slice(0, 8)}••••${val.slice(-5)}`
         : '';
+      adminBorderScaleVal.textContent = `${Number(adminBorderScale.value) || 100}%`;
       jsonPreview.textContent = JSON.stringify(getCurrentConfigObj(), null, 2);
     }
 
@@ -579,6 +595,7 @@
       let source = 'Kosong';
       let currentKey = DEFAULT_FALLBACK_KEY;
       let currentProxy = '';
+      let currentBorderScale = 100;
       let sbUrl = '';
       let sbKey = '';
 
@@ -604,6 +621,7 @@
           if (cfgRow && cfgRow.ok !== false) {
             currentKey = String(cfgRow.api_key || '').trim();
             currentProxy = String(cfgRow.proxy_url || '').trim();
+            if (cfgRow.avatar_border_scale != null) currentBorderScale = Number(cfgRow.avatar_border_scale) || 100;
             source = 'Global (server)';
           }
         } catch (e) {
@@ -611,8 +629,13 @@
         }
       }
 
+      try {
+        const localScale = Number(localStorage.getItem(BORDER_SCALE_KEY));
+        if (localScale >= 60 && localScale <= 160 && currentBorderScale === 100) currentBorderScale = localScale;
+      } catch (e) {}
       adminApiKey.value = currentKey;
       adminProxyUrl.value = currentProxy;
+      adminBorderScale.value = String(Math.max(70, Math.min(130, currentBorderScale)));
       sbUrlInput.value = sbUrl;
       sbKeyInput.value = sbKey;
       keyStatusBadge.textContent = `Sumber: ${source}`;
@@ -629,15 +652,33 @@
       saveGlobalText.textContent = 'Menyimpan...';
 
       try {
-        const res = await sbGateRpc('admin_set_config', {
-          p_password: adminPass,
-          p_api_key: cfg.apiKey,
-          p_proxy_url: cfg.proxyUrl
-        });
+        let res;
+        try {
+          res = await sbGateRpc('admin_set_config', {
+            p_password: adminPass,
+            p_api_key: cfg.apiKey,
+            p_proxy_url: cfg.proxyUrl,
+            p_avatar_border_scale: cfg.avatarBorderScale
+          });
+        } catch (innerErr) {
+          const innerMsg = String((innerErr && innerErr.message) || '');
+          if (!/PGRST202|Could not find the function|schema cache/i.test(innerMsg)) throw innerErr;
+          res = await sbGateRpc('admin_set_config', {
+            p_password: adminPass,
+            p_api_key: cfg.apiKey,
+            p_proxy_url: cfg.proxyUrl
+          });
+          try { localStorage.setItem(BORDER_SCALE_KEY, String(cfg.avatarBorderScale)); } catch (e) {}
+          keyStatusBadge.textContent = 'Sumber: Global (server)';
+          showFeedback('API key tersimpan. Ukuran border hanya tersimpan di browser ini. Jalankan SQL bagian UKURAN BORDER AVATAR agar tersimpan global.');
+          showToast('Konfigurasi global diperbarui!');
+          return;
+        }
         if (!res || res.ok === false) {
           showFeedback('Gagal menyimpan konfigurasi global.', true);
           return;
         }
+        try { localStorage.setItem(BORDER_SCALE_KEY, String(cfg.avatarBorderScale)); } catch (e) {}
         keyStatusBadge.textContent = 'Sumber: Global (server)';
         showFeedback('Berhasil! Konfigurasi global tersimpan. Jika belum, jalankan supabase-security.sql agar tabel app_config tertutup dari publik.');
         showToast('Konfigurasi global diperbarui!');
@@ -661,6 +702,7 @@
         localStorage.setItem(ADMIN_PROXY_KEY, cfg.proxyUrl);
         if (cfg.supabaseUrl) localStorage.setItem(ADMIN_SB_URL_KEY, cfg.supabaseUrl);
         if (cfg.supabaseAnonKey) localStorage.setItem(ADMIN_SB_KEY_KEY, cfg.supabaseAnonKey);
+        localStorage.setItem(BORDER_SCALE_KEY, String(cfg.avatarBorderScale));
         keyStatusBadge.textContent = 'Sumber: Browser (local)';
         showToast('Disimpan di browser ini');
       } catch (e) {
@@ -686,9 +728,11 @@
       try {
         localStorage.removeItem(ADMIN_CONFIG_KEY);
         localStorage.removeItem(ADMIN_PROXY_KEY);
+        localStorage.removeItem(BORDER_SCALE_KEY);
       } catch (e) {}
       adminApiKey.value = '';
       adminProxyUrl.value = '';
+      adminBorderScale.value = '100';
       globalFeedback.classList.add('hidden');
       updatePreview();
       showToast('Form direset');
@@ -708,7 +752,7 @@
       sbChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
     });
 
-    [adminApiKey, adminProxyUrl, sbUrlInput, sbKeyInput].forEach(el => {
+    [adminApiKey, adminProxyUrl, adminBorderScale, sbUrlInput, sbKeyInput].forEach(el => {
       el.addEventListener('input', updatePreview);
     });
 

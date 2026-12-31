@@ -694,6 +694,17 @@ let runtimeApiKey = '';
 let runtimeSupabaseUrl = 'https://vwbbhxuyleesjtpezxet.supabase.co';
 let runtimeSupabaseKey = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
 let staticDatabase = {};
+const BORDER_SCALE_KEY = 'bypasszamz_avatar_border_scale';
+
+function applyAvatarBorderScale(value) {
+  const n = Number(value);
+  const scale = (isFinite(n) && n >= 60 && n <= 160) ? Math.round(n) : 100;
+  document.documentElement.style.setProperty('--bz-frame-scale', String(scale));
+}
+try {
+  const savedScale = localStorage.getItem(BORDER_SCALE_KEY);
+  if (savedScale) applyAvatarBorderScale(savedScale);
+} catch (e) {}
 
 const ADMIN_SB_URL_KEY = 'bypasszamz_sb_url';
 const ADMIN_SB_KEY_KEY = 'bypasszamz_sb_anon_key';
@@ -735,6 +746,9 @@ async function loadRuntimeApiKey() {
         }
         if (dbCfg && typeof dbCfg.proxy_url === 'string') {
           runtimeProxyUrl = dbCfg.proxy_url.trim().replace(/\/+$/, '');
+        }
+        if (dbCfg && dbCfg.avatar_border_scale != null) {
+          applyAvatarBorderScale(dbCfg.avatar_border_scale);
         }
       }
     }

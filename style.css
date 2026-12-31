@@ -1331,18 +1331,18 @@ body.theme-liquid .chat-shell {
 .bz-img-frame > .bz-fb {
   position: relative;
   z-index: 1;
-  width: 98%;
-  height: 98%;
+  width: 100%;
+  height: 100%;
   border-radius: 9999px;
   object-fit: cover;
 }
 .bz-img-frame > img.bz-frame-overlay {
   position: absolute;
   z-index: 4;
-  top: 48%;
+  top: 50%;
   left: 50%;
-  width: 108%;
-  height: 108%;
+  width: calc(1% * var(--bz-frame-scale, 100));
+  height: calc(1% * var(--bz-frame-scale, 100));
   max-width: none !important;
   transform: translate(-50%, -50%);
   background: transparent !important;
