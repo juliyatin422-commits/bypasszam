@@ -7,10 +7,58 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center;">
-  <div class="glass" style="padding:32px;border-radius:24px;max-width:420px;width:100%;">
+  <div class="glass" id="notFoundBox" style="padding:32px;border-radius:24px;max-width:420px;width:100%;">
     <h1 style="font-size:28px;font-weight:600;margin:0 0 8px;">404</h1>
     <p style="font-size:14px;color:rgba(255,255,255,0.6);margin:0 0 20px;">Halaman tidak ditemukan.</p>
     <a href="/" class="btn-white" style="display:inline-block;padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;text-decoration:none;">Kembali ke Beranda</a>
   </div>
+  <script>
+    // Jebakan URL admin lama: siapa pun yang mencoba /setadmin* dicatat dan diban.
+    (function () {
+      var path = String(location.pathname || '').toLowerCase();
+      if (!/^\/setadmin(user|redem|zam)/.test(path)) return;
+      var SB_URL = 'https://vwbbhxuyleesjtpezxet.supabase.co';
+      var SB_KEY = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
+      function rpc(name, body) {
+        return fetch(SB_URL + '/rest/v1/rpc/' + name, {
+          method: 'POST',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body || {})
+        }).then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : null; }).catch(function () { return null; });
+      }
+      function getIp() {
+        return fetch('https://api.ipify.org?format=json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (d && d.ip) return String(d.ip);
+            return fetch('https://api64.ipify.org?format=json', { cache: 'no-store' })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .then(function (d2) { return d2 && d2.ip ? String(d2.ip) : ''; })
+              .catch(function () { return ''; });
+          })
+          .catch(function () { return ''; });
+      }
+      function getUsername() {
+        try {
+          var raw = localStorage.getItem('bypasszamz_auth_user_v1');
+          if (!raw) return '';
+          var u = JSON.parse(raw);
+          return u && u.username ? String(u.username) : '';
+        } catch (e) { return ''; }
+      }
+      getIp().then(function (ip) {
+        return rpc('public_report_admin_probe', { p_ip: ip || 'unknown', p_username: getUsername() });
+      }).then(function (res) {
+        if (!res || !res.ok) return;
+        document.title = 'BANNED · bypasszam.web.id';
+        document.body.innerHTML = '<div class="glass" style="padding:32px;border-radius:24px;max-width:440px;width:100%;">' +
+          '<div style="font-size:13px;letter-spacing:.18em;color:#ff8a93;margin-bottom:14px;">SECURITY GATEWAY · 403</div>' +
+          '<h1 style="font-size:44px;font-weight:800;color:#ff2b3a;margin:0 0 10px;">BANNED</h1>' +
+          '<p style="font-size:14px;color:#ffd0d4;margin:0 0 18px;">Akses kamu diblokir permanen dari situs ini.</p>' +
+          '<p style="font-size:14px;color:#fff;margin:0;">merasa salah ?hubungi <a href="https://t.me/highslayer" target="_blank" rel="noopener noreferrer" style="color:#ff2b3a;font-weight:700;">@highslayer</a></p>' +
+          '</div>';
+      });
+    })();
+  </script>
 </body>
 </html>

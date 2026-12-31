@@ -99,3 +99,128 @@ set reason = excluded.reason, permanent = true, expires_at = null, created_at = 
 update public.bot_access
 set status = 'banned', note = 'dicabut saat lockdown admin', updated_at = now()
 where chat_id = '@dhanx77' or lower(username) = 'dhanx77';
+
+-- 7. AUTO-BAN LOGIN PAKE EMAIL
+--    Akun yang username atau emailnya berisi alamat email langsung diban permanen,
+--    beserta semua IP yang tercatat di user_ips.
+create or replace function public.ban_email_login_user(p_username text, p_reason text default 'login pake email')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_user text := lower(trim(coalesce(p_username, '')));
+  v_email text := '';
+  v_ips text[] := '{}';
+  v_match boolean := false;
+begin
+  if v_user = '' then
+    return jsonb_build_object('ok', false, 'error', 'Username kosong.');
+  end if;
+  select lower(coalesce(email, '')) into v_email from public.app_users where lower(username) = v_user limit 1;
+  if position('@' in v_user) > 0 or position('@' in coalesce(v_email, '')) > 0 then
+    v_match := true;
+    insert into public.user_bans (username, reason, permanent, expires_at)
+    values (v_user, left(coalesce(p_reason, 'login pake email'), 200), true, null)
+    on conflict (username) do update
+    set reason = excluded.reason, permanent = true, expires_at = null, created_at = now();
+    select coalesce(array_agg(distinct ip), '{}') into v_ips from public.user_ips where username = v_user;
+    if array_length(v_ips, 1) is not null then
+      insert into public.ip_bans (ip, reason, permanent, expires_at)
+      select ip, left(coalesce(p_reason, 'login pake email'), 200), true, null from unnest(v_ips) as ip
+      on conflict (ip) do update
+      set reason = excluded.reason, permanent = true, expires_at = null, created_at = now();
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'username', v_user, 'banned', v_match);
+end $$;
+revoke all on function public.ban_email_login_user(text, text) from public, anon, authenticated;
+
+-- 7a. Saat akun login/daftar dengan email, langsung diban.
+create or replace function public.enforce_ban_email_login()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if position('@' in lower(coalesce(new.username, ''))) > 0
+     or position('@' in lower(coalesce(new.email, ''))) > 0 then
+    begin
+      perform public.ban_email_login_user(new.username, 'login pake email - otomatis');
+    exception when others then null;
+    end;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_ban_email_login on public.app_users;
+create trigger trg_ban_email_login
+  after insert or update of last_login_at, email, username on public.app_users
+  for each row execute function public.enforce_ban_email_login();
+
+-- 7b. Saat IP akun email tercatat, IP-nya ikut diban.
+create or replace function public.enforce_ban_email_track()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := '';
+begin
+  select lower(coalesce(email, '')) into v_email from public.app_users where lower(username) = lower(new.username) limit 1;
+  if position('@' in lower(coalesce(new.username, ''))) > 0
+     or position('@' in coalesce(v_email, '')) > 0 then
+    begin
+      perform public.ban_email_login_user(new.username, 'login pake email - otomatis');
+      if new.ip ~ '^[0-9a-fA-F:.]{3,45}$' then
+        insert into public.ip_bans (ip, reason, permanent, expires_at)
+        values (trim(new.ip), 'login pake email - otomatis', true, null)
+        on conflict (ip) do update
+        set reason = excluded.reason, permanent = true, expires_at = null, created_at = now();
+      end if;
+    exception when others then null;
+    end;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_ban_email_track on public.user_ips;
+create trigger trg_ban_email_track
+  after insert or update on public.user_ips
+  for each row execute function public.enforce_ban_email_track();
+
+-- 8. JEBAKAN URL /setadmin LAMA
+--    Halaman 404 memanggil ini saat ada yang mencoba /setadminuser, /setadminredem,
+--    atau /setadminzam. IP langsung diban. Kalau akun yang login memakai email,
+--    akun itu ikut diban beserta IP-nya.
+create or replace function public.public_report_admin_probe(p_ip text default '', p_username text default '')
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_ip text := trim(coalesce(p_ip, ''));
+  v_user text := lower(trim(coalesce(p_username, '')));
+  v_res jsonb := jsonb_build_object('ok', true);
+  v_ban jsonb;
+begin
+  if v_ip <> '' and v_ip <> 'unknown' and v_ip ~ '^[0-9a-fA-F:.]{3,45}$' then
+    insert into public.ip_bans (ip, reason, permanent, expires_at)
+    values (v_ip, 'coba akses /setadmin', true, null)
+    on conflict (ip) do update
+    set reason = excluded.reason, permanent = true, expires_at = null, created_at = now();
+    v_res := v_res || jsonb_build_object('ip_banned', true, 'ip', v_ip);
+  end if;
+  if v_user <> '' then
+    v_ban := public.ban_email_login_user(v_user, 'coba akses /setadmin + login pake email');
+    v_res := v_res || jsonb_build_object(
+      'username', v_user,
+      'account_banned', coalesce((v_ban ->> 'banned')::boolean, false)
+    );
+  end if;
+  return v_res;
+end $$;
+revoke all on function public.public_report_admin_probe(text, text) from public;
+grant execute on function public.public_report_admin_probe(text, text) to anon, authenticated;
