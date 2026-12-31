@@ -1308,8 +1308,8 @@ body.theme-liquid .chat-shell {
 .bz-img-frame > .bz-fb {
   position: relative;
   z-index: 1;
-  width: 82%;
-  height: 82%;
+  width: 88%;
+  height: 88%;
   border-radius: 9999px;
   object-fit: cover;
 }
@@ -1318,8 +1318,8 @@ body.theme-liquid .chat-shell {
   z-index: 4;
   top: 48%;
   left: 50%;
-  width: 138%;
-  height: 138%;
+  width: 122%;
+  height: 122%;
   max-width: none !important;
   transform: translate(-50%, -50%);
   background: transparent !important;

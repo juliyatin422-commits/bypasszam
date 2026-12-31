@@ -18,6 +18,11 @@ const SB_KEY = String(process.env.SUPABASE_ANON_KEY || 'sb_publishable_DKiD1lsB5
 let SB_ADMIN_PASSWORD = String(process.env.SUPABASE_ADMIN_PASSWORD || ADMIN_PASSWORD);
 const ALLOWED_CHATS = String(process.env.ADMIN_CHAT_IDS || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
+// Pemilik bot: hanya ID ini yang boleh menambah/ban/unban akses bot.
+const OWNER_IDS = new Set(
+  String(process.env.OWNER_CHAT_IDS || '9045576850')
+    .split(',').map((s) => s.trim()).filter(Boolean),
+);
 
 const SITE = 'https://bypasszam.web.id';
 const BANNER_URL = 'https://files.catbox.moe/2ct61j.mp4';
@@ -30,7 +35,11 @@ const AGENT_ROOT = process.env.AGENT_ROOT || path.resolve(BOT_DIR, '..');
 const AGENT_MAX_STEPS = 20;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-const ADMINS = new Set();            // chat id yang sudah login
+const ADMINS = new Set();            // chat id yang sudah terhubung dengan kode akses
+const BOT_ACCESS = new Map();        // chat_id / @username -> data akses bot dari Supabase
+let botAccessLoaded = false;
+let botAccessLastTry = 0;
+let botAccessWarned = false;
 const PENDING = new Map();           // chat id -> wizard state
 const AGENT_MODE = new Map();        // chat id -> true = semua pesan ke agent
 
@@ -206,6 +215,98 @@ async function saveConfigRow(cfg) {
   });
 }
 
+function isOwner(chatId) {
+  return OWNER_IDS.has(String(chatId || ''));
+}
+
+function isBotAdmin(chatId) {
+  return isOwner(chatId) || ADMINS.has(chatId);
+}
+
+function accessKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^-?\d{3,20}$/.test(s)) return s;
+  const u = s.replace(/^@+/, '').toLowerCase();
+  if (/^[a-z0-9_]{3,32}$/.test(u)) return '@' + u;
+  return '';
+}
+
+function accessError(e) {
+  const m = String(e?.message || e || '');
+  if (/admin_(list|set)_bot_access|schema cache|does not exist|Could not find/i.test(m)) {
+    return 'Tabel bot_access belum ada. Jalankan supabase-security.sql di SQL Editor Supabase.';
+  }
+  return m;
+}
+
+async function refreshBotAccess(force = false) {
+  if (!force && botAccessLoaded) return;
+  const now = Date.now();
+  if (!force && now - botAccessLastTry < 20000) return;
+  botAccessLastTry = now;
+  try {
+    const rows = await sbAdminRpc('admin_list_bot_access', {});
+    BOT_ACCESS.clear();
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || !r.chat_id) continue;
+      BOT_ACCESS.set(String(r.chat_id).toLowerCase(), {
+        chat_id: String(r.chat_id),
+        username: String(r.username || ''),
+        status: String(r.status || 'active').toLowerCase(),
+        note: String(r.note || ''),
+      });
+    }
+    botAccessLoaded = true;
+  } catch (e) {
+    if (!botAccessWarned) {
+      botAccessWarned = true;
+      console.log('Tabel akses bot belum aktif:', e.message);
+    }
+  }
+}
+
+function accessEntryFor(chatId, username) {
+  const id = String(chatId || '').trim();
+  if (id && BOT_ACCESS.has(id)) return BOT_ACCESS.get(id);
+  const u = String(username || '').replace(/^@+/, '').toLowerCase();
+  if (u && BOT_ACCESS.has('@' + u)) return BOT_ACCESS.get('@' + u);
+  return null;
+}
+
+async function hasBotAccess(chatId, username, fromId) {
+  const eff = String(fromId != null ? fromId : chatId || '');
+  if (isOwner(eff) || isOwner(chatId)) return true;
+  if (ALLOWED_CHATS.includes(eff) || ALLOWED_CHATS.includes(String(chatId))) return true;
+  await refreshBotAccess();
+  const entry = accessEntryFor(eff, username) || accessEntryFor(chatId, username);
+  return !!(entry && entry.status === 'active');
+}
+
+async function saveBotAccess(rawId, status, { username = '', note = '' } = {}) {
+  const id = accessKey(rawId);
+  if (!id) throw new Error('Format ID/username tidak valid. Contoh: 123456789 atau @username');
+  await sbAdminRpc('admin_set_bot_access', {
+    p_chat_id: id,
+    p_status: status,
+    p_username: id.startsWith('@') ? id.slice(1) : String(username || ''),
+    p_note: String(note || '').slice(0, 120),
+  });
+  await refreshBotAccess(true);
+  return id;
+}
+
+async function renderBotAccess() {
+  await refreshBotAccess(true);
+  const list = [...BOT_ACCESS.values()];
+  if (!list.length) return '🔐 Belum ada akses tambahan. Hanya pemilik bot yang bisa memakai bot.';
+  const lines = list.map((e, i) => {
+    const who = e.chat_id.startsWith('@') ? e.chat_id : `${e.chat_id}${e.username ? ` (@${e.username})` : ''}`;
+    return `${i + 1}. ${who} — ${e.status === 'banned' ? 'DIBAN' : 'AKTIF'}${e.note ? ` — ${e.note}` : ''}`;
+  });
+  return `🔐 DAFTAR AKSES BOT (${list.length})\n\n${lines.join('\n')}`;
+}
+
 
 async function listUsers() {
   const data = await sbAdminRpc('admin_list_users');
@@ -339,7 +440,7 @@ function aiCodeSpec(roles) {
 }
 
 async function executeAiCode(chatId, raw, roles) {
-  if (!ADMINS.has(chatId)) throw new Error('Akses admin diperlukan.');
+  if (!isBotAdmin(chatId)) throw new Error('Akses admin diperlukan.');
   const rawText = String(raw || '').trim();
   if (!rawText) throw new Error('Format kode dari AI kosong.');
 
@@ -403,9 +504,9 @@ async function executeAiCode(chatId, raw, roles) {
 }
 
 async function handleAiChat(chatId, st, text) {
-  if (!ADMINS.has(chatId)) {
+  if (!isBotAdmin(chatId)) {
     clearPending(chatId);
-    await send(chatId, '🔒 Akses admin diperlukan.\nKetik: /login <password>');
+    await send(chatId, '🔒 Akses admin diperlukan.\nKirim kode akses untuk terhubung.');
     return;
   }
   await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
@@ -414,7 +515,7 @@ async function handleAiChat(chatId, st, text) {
     .slice(-6)
     .map((m) => `${m.role === 'user' ? 'User' : 'Asisten'}: ${m.content}`)
     .join('\n');
-  const isAdmin = ADMINS.has(chatId);
+  const isAdmin = isBotAdmin(chatId);
   const roles = isAdmin ? await getRoles().catch(() => []) : [];
   const prompt =
     'Kamu adalah asisten AI untuk website bypasszam.web.id. Jawab dalam bahasa Indonesia yang ramah, jelas, dan singkat. ' +
@@ -1734,8 +1835,8 @@ async function renderUsers(query = '') {
 // ---------------------------------------------------------------------------
 
 async function requireAdmin(chatId) {
-  if (ADMINS.has(chatId)) return true;
-  await send(chatId, '🔒 Akses admin diperlukan.\nKetik: /login <password>');
+  if (isBotAdmin(chatId)) return true;
+  await send(chatId, '🔒 Akses admin diperlukan.\nKirim kode akses untuk terhubung.');
   return false;
 }
 
@@ -1749,7 +1850,7 @@ async function handleCommand(chatId, text, firstName) {
       `Halo ${firstName || 'kak'}! 👋\n\n` +
       'Ini bot resmi bypasszam.web.id.\n' +
       'Buka website untuk bypass link, redeem kode, dan kelola akun.\n\n' +
-      'Admin: /login <password> lalu pilih panel.';
+      'Admin: kirim kode akses lalu pilih panel.';
     const kb = {
       inline_keyboard: [
         [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
@@ -1771,14 +1872,14 @@ async function handleCommand(chatId, text, firstName) {
   }
 
   if (cmd === '/help' || cmd === '/bantuan') {
-    if (!ADMINS.has(chatId)) {
+    if (!isBotAdmin(chatId)) {
       await send(
         chatId,
         '📖 BANTUAN\n\n' +
           '/start — buka menu + banner\n' +
           '/help — bantuan\n' +
-          '/login <password> — masuk sebagai admin\n\n' +
-          'Perintah AI dan menu admin hanya untuk admin yang sudah login.\n\n' +
+          'Kirim kode akses langsung (tanpa /login) — terhubung sebagai admin\n\n' +
+          'Perintah AI dan menu admin hanya untuk admin yang sudah terhubung.\n\n' +
           'Redeem kode dan akun dilakukan di bypasszam.web.id.',
       );
       return;
@@ -1830,32 +1931,55 @@ async function handleCommand(chatId, text, firstName) {
         '/vps <nama> — buat VPS gratis (PC Place)\n' +
         '/setpanel <api key> — simpan API key Silly Development\n' +
         '/setvps <token> — simpan token PC Place (opsional)\n\n' +
+        '🔐 AKSES BOT (khusus pemilik)\n' +
+        '/tambahakses <chat_id|@username> — beri akses bot\n' +
+        '/banakses <chat_id|@username> — ban akses bot\n' +
+        '/unbanakses <chat_id|@username> — buka ban akses\n' +
+        '/akses — lihat daftar akses bot\n\n' +
         '/batal — batalkan proses\n' +
         '/logout — keluar admin',
     );
     return;
   }
 
-  if (cmd === '/login' || cmd === '/admin') {
-    const pw = args.join(' ').trim();
-    if (ALLOWED_CHATS.length && !ALLOWED_CHATS.includes(String(chatId))) {
-      await send(chatId, '🚫 Chat ini tidak diizinkan menjadi admin bot.');
+  if (cmd === '/login') {
+    await send(chatId, 'Login admin tidak lagi pakai /login.\nKirim kode akses langsung untuk terhubung.');
+    return;
+  }
+
+  if (cmd === '/akses' || cmd === '/daftarakses') {
+    if (!isOwner(chatId)) {
+      await send(chatId, '🚫 Khusus pemilik bot.');
       return;
     }
-    if (!ADMIN_PASSWORD) {
-      await send(chatId, '⚠️ ADMIN_PASSWORD belum diatur di environment bot. Simpan sebagai secret lalu restart bot.');
+    await send(chatId, await renderBotAccess());
+    return;
+  }
+
+  if (cmd === '/tambahakses' || cmd === '/addakses' || cmd === '/banakses' || cmd === '/unbanakses') {
+    if (!isOwner(chatId)) {
+      await send(chatId, '🚫 Khusus pemilik bot.');
       return;
     }
-    if (!pw) {
-      await send(chatId, 'Ketik: /login <password>');
+    const raw = args[0] || '';
+    if (!raw) {
+      await send(chatId, `Format: ${cmd} <chat_id|@username> [catatan]\nContoh: /tambahakses 123456789\nContoh: /banakses @budi`);
       return;
     }
-    if (pw === ADMIN_PASSWORD) {
-      ADMINS.add(chatId);
-      const menu = mainMenu(chatId);
-      await send(chatId, '✅ Login admin berhasil.\n\n' + menu.text, { reply_markup: menu.reply_markup });
-    } else {
-      await send(chatId, '❌ Password salah.');
+    const status = cmd === '/banakses' ? 'banned' : 'active';
+    try {
+      const id = await saveBotAccess(raw, status, { note: args.slice(1).join(' ') });
+      if (status === 'banned') {
+        ADMINS.delete(Number(id));
+        ADMINS.delete(id);
+        await send(chatId, `🚫 Akses bot untuk ${id} diblokir.`);
+      } else if (cmd === '/unbanakses') {
+        await send(chatId, `✅ Ban akses bot untuk ${id} dibuka. Kirim kode akses untuk terhubung.`);
+      } else {
+        await send(chatId, `✅ Akses bot diberikan ke ${id}. Orang itu harus mengirim kode akses untuk terhubung.`);
+      }
+    } catch (e) {
+      await send(chatId, `❌ Gagal menyimpan akses: ${accessError(e)}`);
     }
     return;
   }
@@ -2311,6 +2435,10 @@ async function handleCallback(cb) {
   const messageId = cb.message?.message_id;
   const data = String(cb.data || '');
   if (!chatId) return;
+  if (!(await hasBotAccess(chatId, cb.from?.username || '', cb.from?.id ?? chatId))) {
+    await answerCb(cb.id, 'Kamu tidak punya akses ke bot ini');
+    return;
+  }
 
   if (data.startsWith('wz_role:') || data.startsWith('wz_dur:')) {
     if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
@@ -2835,6 +2963,7 @@ function waNormalizeNumber(raw) {
 async function waNotify(text) {
   const targets = new Set();
   if (waChatId) targets.add(waChatId);
+  for (const id of OWNER_IDS) targets.add(id);
   for (const id of ADMINS) targets.add(id);
   for (const t of targets) {
     try {
@@ -3447,10 +3576,17 @@ async function handleUpdate(update) {
   if (update.message) {
     const msg = update.message;
     const chatId = msg.chat.id;
+    const fromId = msg.from?.id ?? chatId;
+    const uname = msg.from?.username || '';
     const text = (msg.text || '').trim();
+    const allowed = await hasBotAccess(chatId, uname, fromId);
+    if (!allowed) {
+      if (text) await send(chatId, '🚫 Kamu tidak punya akses ke bot ini.').catch(() => {});
+      return;
+    }
     if (!text) {
       const stShop = PENDING.get(chatId);
-      if (stShop && stShop.kind === 'shop_add' && ADMINS.has(chatId)) {
+      if (stShop && stShop.kind === 'shop_add' && isBotAdmin(chatId)) {
         if (stShop.step === 'code') {
           await handleShopCodeMedia(chatId, stShop, msg);
         } else {
@@ -3459,7 +3595,7 @@ async function handleUpdate(update) {
         return;
       }
       const fileId = msg.document?.file_id || msg.video?.file_id || msg.audio?.file_id || (msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : '');
-      if (!fileId || !AGENT_MODE.get(chatId) || !ADMINS.has(chatId)) return;
+      if (!fileId || !AGENT_MODE.get(chatId) || !isBotAdmin(chatId)) return;
       try {
         const name = msg.document?.file_name || msg.video?.file_name || msg.audio?.file_name || `foto-${msg.message_id}.jpg`;
         const f = await tg('getFile', { file_id: fileId });
@@ -3480,7 +3616,7 @@ async function handleUpdate(update) {
     try {
       if (text.startsWith('/')) {
         const head = text.split(/\s+/)[0].replace(/@\S+$/, '').toLowerCase();
-        if ((head === '/login' || head === '/admin' || head === '/setpanel' || head === '/setvps') && msg.message_id) {
+        if ((head === '/setpanel' || head === '/setvps') && msg.message_id) {
           await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
         }
         PENDING.delete(chatId);
@@ -3488,12 +3624,19 @@ async function handleUpdate(update) {
         await handleCommand(chatId, text, msg.from?.first_name || '');
         return;
       }
+      if (ADMIN_PASSWORD && text === ADMIN_PASSWORD) {
+        if (msg.message_id) await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
+        ADMINS.add(chatId);
+        const menu = mainMenu(chatId);
+        await send(chatId, '✅ Terhubung sebagai admin.\n\n' + menu.text, { reply_markup: menu.reply_markup });
+        return;
+      }
       const st = PENDING.get(chatId);
       if (st) {
         if (st.kind === 'ai') {
-          if (!ADMINS.has(chatId)) {
+          if (!isBotAdmin(chatId)) {
             clearPending(chatId);
-            await send(chatId, '🔒 Akses admin diperlukan. Ketik: /login <password>');
+            await send(chatId, '🔒 Akses admin diperlukan. Kirim kode akses untuk terhubung.');
             return;
           }
           await handleAiChat(chatId, st, text);
@@ -3504,9 +3647,9 @@ async function handleUpdate(update) {
           await send(chatId, await renderUsers(text));
           return;
         }
-        if (!ADMINS.has(chatId)) {
+        if (!isBotAdmin(chatId)) {
           clearPending(chatId);
-          await send(chatId, '🔒 Akses admin diperlukan. Ketik: /login <password>');
+          await send(chatId, '🔒 Akses admin diperlukan. Kirim kode akses untuk terhubung.');
           return;
         }
         await advanceWizard(chatId, st, text);
@@ -3598,6 +3741,7 @@ async function main() {
   startWebServer();
   const me = await tg('getMe');
   console.log(`Bot jalan sebagai @${me.username}. Polling dimulai...`);
+  refreshBotAccess(true).catch((e) => console.log('Akses bot:', e.message));
   waResume().catch((e) => console.log('WhatsApp resume:', e.message));
   hostCfgLoad();
   if (!fs.existsSync(HOST_CONFIG_FILE)) hostCfgSave();
