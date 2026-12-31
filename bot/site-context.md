@@ -22,6 +22,7 @@ Tools dikelompokkan per kategori: gambar (Remove Background, HD/Upscale, Remini 
 ## Saldo dan toko
 - Saldo (wallet) bisa didapat dari kode redeem saldo.
 - Saldo dipakai di toko untuk beli item (aksesori profil, stiker, dll), bonus limit harian, dan tukar role atau limit.
+- Riwayat saldo dicatat di tabel `saldo_history` dan bisa dilihat admin lewat bot: `/saldo <username>`. Role developer hanya diberikan lewat bot admin (`/developer <username>`), tidak lewat website.
 
 ## Teknologi
 - Website statis (HTML/CSS/JS) di GitHub Pages, domain bypasszam.web.id.

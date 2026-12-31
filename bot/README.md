@@ -8,6 +8,8 @@ Bot admin untuk website bypasszam.web.id. Bot memakai Supabase yang sama dengan 
 - Kirim kode akses langsung (tanpa `/login`) — terhubung sebagai admin bot. Kode diatur lewat secret `ADMIN_PASSWORD`.
 - Panel `/setadminredem`, `/setadminuser`, dan `/setadminzam` sudah dihapus. Perintah lain bot tetap berfungsi.
 - `/centang <username>` — beri centang biru ke user; `/uncentang <username>` — hapus centang biru. Username `zam` selalu punya centang biru otomatis.
+- `/saldo [username]` — lihat daftar user yang punya saldo, atau detail saldo satu user beserta riwayat asal saldonya (dari kode saldo/refund, tukar role, tukar limit, toko). Butuh `supabase-lockdown.sql` terbaru.
+- `/developer <username>` — jadikan user lain role developer. Role developer tidak bisa dibeli lewat website atau didapat lewat register; hanya lewat bot admin.
 - `/help` — daftar semua perintah.
 
 ## Secret / environment variable

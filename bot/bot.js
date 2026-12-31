@@ -330,6 +330,75 @@ async function getRoles() {
   return Array.isArray(data) ? data : [];
 }
 
+function fmtRupiah(n) {
+  return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+}
+
+function fmtWhen(v) {
+  if (!v) return '-';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '-';
+  try {
+    return d.toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+  } catch (e) {
+    return d.toLocaleString('id-ID');
+  }
+}
+
+function saldoFeatureError(e) {
+  const m = String(e?.message || e || '');
+  if (/admin_get_user_saldo|admin_list_saldo_users|schema cache|does not exist|Could not find/i.test(m)) {
+    return '⚠️ Fitur riwayat saldo belum aktif. Jalankan supabase-lockdown.sql terbaru di SQL Editor Supabase.';
+  }
+  return `❌ Gagal memuat saldo: ${m}`;
+}
+
+async function renderUserSaldo(username, limit = 15) {
+  let data;
+  try {
+    data = await sbAdminRpc('admin_get_user_saldo', { p_username: username, p_limit: limit });
+  } catch (e) {
+    return saldoFeatureError(e);
+  }
+  if (!data || data.ok === false) {
+    return `❌ ${data?.error || data?.message || 'User tidak ditemukan.'}`;
+  }
+  const hist = Array.isArray(data.history) ? data.history : [];
+  const lines = hist.map((h) => {
+    const d = Number(h.delta || 0);
+    const sign = d > 0 ? '+' : '';
+    const det = h.detail ? ` — ${h.detail}` : '';
+    return `• ${fmtWhen(h.at)} — ${h.source || 'lainnya'}: ${sign}${fmtRupiah(d)}${det} (jadi ${fmtRupiah(h.saldo_after)})`;
+  });
+  const totalIn = hist.filter((h) => Number(h.delta) > 0).reduce((a, h) => a + Number(h.delta), 0);
+  const totalOut = hist.filter((h) => Number(h.delta) < 0).reduce((a, h) => a + Number(h.delta), 0);
+  return (
+    `💰 SALDO @${data.username}\n\n` +
+    `Role        : ${roleLabel([], data.role || 'gratis')}\n` +
+    `Saldo       : ${fmtRupiah(data.saldo)}\n` +
+    `Bonus limit : ${Number(data.bonus_limit || 0)}\n` +
+    `Status      : ${data.is_active === false ? 'Nonaktif' : 'Aktif'}\n\n` +
+    `RIWAYAT SALDO (${hist.length} terakhir)\n` +
+    (lines.length ? lines.join('\n') : 'Belum ada riwayat saldo.') +
+    `\n\nMasuk: +${fmtRupiah(totalIn)} • Keluar: ${fmtRupiah(totalOut)}`
+  );
+}
+
+async function renderSaldoList(limit = 20) {
+  let rows;
+  try {
+    rows = await sbAdminRpc('admin_list_saldo_users', { p_limit: limit });
+  } catch (e) {
+    return saldoFeatureError(e);
+  }
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return '💰 Belum ada user yang punya saldo.';
+  const lines = list.map((u, i) => `${i + 1}. @${u.username} — ${fmtRupiah(u.saldo)} • ${roleLabel([], u.role || 'gratis')}`);
+  return `💰 DAFTAR SALDO USER (${list.length})\n\n${lines.join('\n')}\n\nKetik /saldo <username> untuk lihat asal saldo user.`;
+}
+
 async function getVerifiedUsernames() {
   const set = new Set(['zam']);
   try {
@@ -1178,6 +1247,7 @@ function userMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '📋 Daftar User', callback_data: 'u:list' }, { text: '🔍 Cari User', callback_data: 'u:find' }],
+        [{ text: '💰 Cek Saldo', callback_data: 'u:saldo' }, { text: '💎 Jadikan Developer', callback_data: 'u:dev' }],
         [{ text: '➕ Buat Akun', callback_data: 'u:new' }],
         [{ text: '👑 Ubah Role', callback_data: 'u:role' }, { text: '⏯ Aktif/Nonaktif', callback_data: 'u:toggle' }],
         [{ text: '🗑 Hapus User', callback_data: 'u:del' }],
@@ -1616,6 +1686,29 @@ async function advanceWizard(chatId, st, text) {
     return;
   }
 
+  if (st.kind === 'user_saldo') {
+    clearPending(chatId);
+    await send(chatId, await renderUserSaldo(input.trim().replace(/^@/, '')));
+    return;
+  }
+
+  if (st.kind === 'user_dev') {
+    const user = await findUser(input);
+    if (!user) {
+      await send(chatId, `❌ User "${input}" tidak ditemukan. Coba lagi atau /batal.`);
+      return;
+    }
+    if (String(user.username || '').toLowerCase() === 'zam') {
+      clearPending(chatId);
+      await send(chatId, 'ℹ️ @zam sudah developer.');
+      return;
+    }
+    await sbAdminRpc('admin_update_user_role', { p_user_id: user.id, p_role: 'developer' });
+    clearPending(chatId);
+    await send(chatId, `💎 Role @${user.username} sekarang developer (sebelumnya ${user.role || 'gratis'}).`);
+    return;
+  }
+
   if (st.kind === 'user_toggle') {
     const user = await findUser(input);
     if (!user) {
@@ -1958,6 +2051,8 @@ async function handleCommand(chatId, text, firstName) {
         '/ubahpassword <password baru>\n\n' +
         '👥 USER\n' +
         '/users [cari] — lihat/cari user\n' +
+        '/saldo [username] — lihat saldo user dan asal saldonya\n' +
+        '/developer <username> — jadikan role developer\n' +
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
         '/centang <username> — beri centang biru\n' +
@@ -2304,6 +2399,35 @@ async function handleCommand(chatId, text, firstName) {
   }
   if (cmd === '/users' || cmd === '/listuser') {
     await send(chatId, await renderUsers(args.join(' ')));
+    return;
+  }
+  if (cmd === '/saldo' || cmd === '/ceksaldo' || cmd === '/wallet') {
+    const target = (args[0] || '').trim().replace(/^@/, '');
+    if (!target) {
+      await send(chatId, await renderSaldoList(20));
+      return;
+    }
+    await send(chatId, await renderUserSaldo(target));
+    return;
+  }
+  if (cmd === '/developer' || cmd === '/setdeveloper' || cmd === '/dev') {
+    const raw = (args[0] || '').trim().replace(/^@/, '');
+    if (!raw) {
+      setPending(chatId, 'user_dev', 'username', {});
+      await send(chatId, '💎 JADIKAN DEVELOPER\n\nKirim username yang mau dijadikan developer:');
+      return;
+    }
+    const user = await findUser(raw);
+    if (!user) {
+      await send(chatId, `❌ User "${raw}" tidak ditemukan.`);
+      return;
+    }
+    if (String(user.username || '').toLowerCase() === 'zam') {
+      await send(chatId, 'ℹ️ @zam sudah developer.');
+      return;
+    }
+    await sbAdminRpc('admin_update_user_role', { p_user_id: user.id, p_role: 'developer' });
+    await send(chatId, `💎 Role @${user.username} sekarang developer (sebelumnya ${user.role || 'gratis'}).`);
     return;
   }
   if (cmd === '/buatakun') {
@@ -2734,6 +2858,16 @@ async function handleCallback(cb) {
     if (data === 'u:find') {
       setPending(chatId, 'user_find', 'query', {});
       await send(chatId, '🔍 Kirim username atau kata kunci yang dicari:');
+      return;
+    }
+    if (data === 'u:saldo') {
+      setPending(chatId, 'user_saldo', 'username', {});
+      await send(chatId, '💰 CEK SALDO USER\n\nKirim username user:');
+      return;
+    }
+    if (data === 'u:dev') {
+      setPending(chatId, 'user_dev', 'username', {});
+      await send(chatId, '💎 JADIKAN DEVELOPER\n\nKirim username yang mau dijadikan developer:');
       return;
     }
     if (data === 'u:new') {
