@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -1541,7 +1542,9 @@ async function advanceWizard(chatId, st, text) {
       const hint =
         st.data.category === 'lainnya'
           ? 'kirim teks badge (contoh: 👑 VIP)'
-          : 'kirim kode CSS (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)';
+          : st.data.category === 'border'
+            ? 'kirim kode CSS, ATAU kirim foto/GIF border (bisa juga file .gif dari Telegram)'
+            : 'kirim kode CSS (contoh: border: 2px solid #00f5ff; box-shadow: 0 0 14px rgba(0,245,255,0.65);)';
       await send(chatId, `Harga: Rp ${price.toLocaleString('id-ID')}\n\nLangkah 4/5: ${hint}`);
       return;
     }
@@ -3258,12 +3261,155 @@ async function waResume() {
 // Update dispatcher
 // ---------------------------------------------------------------------------
 
+const SHOP_IMG_MAX_BYTES = 700 * 1024;
+
+async function tgDownloadBuffer(fileId) {
+  const f = await tg('getFile', { file_id: fileId });
+  if (!f || !f.file_path) throw new Error('File Telegram tidak tersedia.');
+  const res = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${f.file_path}`, {
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!res.ok) throw new Error(`Gagal unduh file Telegram (HTTP ${res.status}).`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+function videoToGif(inputBuf, size, fps) {
+  return new Promise((resolve, reject) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bz-gif-'));
+    const inFile = path.join(dir, 'in.mp4');
+    const outFile = path.join(dir, 'out.gif');
+    try {
+      fs.writeFileSync(inFile, inputBuf);
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      reject(e);
+      return;
+    }
+    const filter = `fps=${fps},scale=${size}:${size}:force_original_aspect_ratio=decrease,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3`;
+    const p = spawn('ffmpeg', ['-y', '-i', inFile, '-vf', filter, '-loop', '0', outFile], { stdio: 'ignore' });
+    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} }, 60000);
+    p.on('error', (e) => {
+      clearTimeout(timer);
+      fs.rmSync(dir, { recursive: true, force: true });
+      reject(e);
+    });
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      let out = null;
+      try {
+        if (code === 0 && fs.existsSync(outFile)) out = fs.readFileSync(outFile);
+      } catch (e) {}
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (out) resolve(out);
+      else reject(new Error('ffmpeg gagal membuat GIF.'));
+    });
+  });
+}
+
+async function shopMediaToCode(msg) {
+  let buf = null;
+  let mime = '';
+  let isAnim = false;
+  let animMime = 'video/mp4';
+  if (msg.animation) {
+    buf = await tgDownloadBuffer(msg.animation.file_id);
+    isAnim = true;
+  } else if (msg.document) {
+    const d = msg.document;
+    const mt = String(d.mime_type || '').toLowerCase();
+    const name = String(d.file_name || '').toLowerCase();
+    if (mt === 'video/mp4' || mt === 'video/webm' || /\.(mp4|mov|webm)$/.test(name)) {
+      buf = await tgDownloadBuffer(d.file_id);
+      isAnim = true;
+      animMime = mt.startsWith('video/') ? mt : 'video/mp4';
+    } else if (mt.startsWith('image/') || /\.(png|gif|webp|jpe?g)$/.test(name)) {
+      buf = await tgDownloadBuffer(d.file_id);
+      if (mt.startsWith('image/')) mime = mt;
+      else if (/\.gif$/.test(name)) mime = 'image/gif';
+      else if (/\.png$/.test(name)) mime = 'image/png';
+      else if (/\.webp$/.test(name)) mime = 'image/webp';
+      else mime = 'image/jpeg';
+    } else {
+      throw new Error('File harus berupa gambar atau GIF.');
+    }
+  } else if (msg.photo && msg.photo.length) {
+    buf = await tgDownloadBuffer(msg.photo[msg.photo.length - 1].file_id);
+    mime = 'image/jpeg';
+  } else if (msg.sticker && msg.sticker.is_video) {
+    buf = await tgDownloadBuffer(msg.sticker.file_id);
+    isAnim = true;
+    animMime = 'video/webm';
+  } else if (msg.sticker && !msg.sticker.is_animated) {
+    buf = await tgDownloadBuffer(msg.sticker.file_id);
+    mime = 'image/webp';
+  } else {
+    return null;
+  }
+  if (!buf || !buf.length) throw new Error('File kosong.');
+  if (isAnim) {
+    let best = null;
+    let ffmpegErr = null;
+    for (const [size, fps] of [[160, 12], [128, 10], [96, 8]]) {
+      let gif = null;
+      try {
+        gif = await videoToGif(buf, size, fps);
+      } catch (e) {
+        ffmpegErr = e;
+        continue;
+      }
+      if (gif && gif.length <= SHOP_IMG_MAX_BYTES) { best = gif; break; }
+      if (gif && (!best || gif.length < best.length)) best = gif;
+    }
+    if (!best) {
+      throw new Error('Gagal mengubah GIF animasi. Kirim GIF lewat tombol "Kirim sebagai file" (dokumen .gif), atau kirim foto biasa.');
+    }
+    if (best.length > SHOP_IMG_MAX_BYTES) {
+      throw new Error(`GIF terlalu besar (${Math.round(best.length / 1024)} KB, maks 700 KB). Kirim GIF yang lebih kecil.`);
+    }
+    buf = best;
+    mime = 'image/gif';
+  } else if (buf.length > SHOP_IMG_MAX_BYTES) {
+    throw new Error(`Gambar terlalu besar (${Math.round(buf.length / 1024)} KB, maks 700 KB). Kirim gambar yang lebih kecil.`);
+  }
+  return { code: `img:data:${mime};base64,${buf.toString('base64')}`, bytes: buf.length };
+}
+
+async function handleShopCodeMedia(chatId, st, msg) {
+  let media;
+  try {
+    media = await shopMediaToCode(msg);
+  } catch (e) {
+    await send(chatId, `❌ ${e.message}`);
+    return;
+  }
+  if (!media) {
+    await send(chatId, '❌ Kirim foto, GIF, atau file gambar.');
+    return;
+  }
+  if (st.data.category !== 'border') {
+    await send(chatId, '❌ Gambar/GIF hanya untuk item Border PP. Untuk Bubble Chat / Lainnya kirim teks kode atau ketik /batal.');
+    return;
+  }
+  st.data.code = media.code;
+  st.step = 'desc';
+  await send(chatId, `✅ Gambar/GIF border diterima (${Math.round(media.bytes / 1024)} KB).\n\nLangkah 5/5: kirim deskripsi singkat item (ketik - untuk kosong).`);
+}
+
 async function handleUpdate(update) {
   if (update.message) {
     const msg = update.message;
     const chatId = msg.chat.id;
     const text = (msg.text || '').trim();
     if (!text) {
+      const stShop = PENDING.get(chatId);
+      if (stShop && stShop.kind === 'shop_add' && ADMINS.has(chatId)) {
+        if (stShop.step === 'code') {
+          await handleShopCodeMedia(chatId, stShop, msg);
+        } else {
+          await send(chatId, '❌ Langkah ini butuh teks. Kirim teks sesuai langkah, atau ketik /batal.');
+        }
+        return;
+      }
       const fileId = msg.document?.file_id || msg.video?.file_id || msg.audio?.file_id || (msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : '');
       if (!fileId || !AGENT_MODE.get(chatId) || !ADMINS.has(chatId)) return;
       try {
