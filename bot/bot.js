@@ -1123,6 +1123,7 @@ function mainMenu(chatId) {
       inline_keyboard: [
         [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
         [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
+        [{ text: '🔐 Zamzyy — Akses Bot', callback_data: 'm:zamzyy' }],
         [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
         [{ text: '🌐 Buka bypasszam.web.id', url: siteUrl }],
@@ -1183,6 +1184,24 @@ function userMenu() {
         [{ text: '👑 Ubah Role', callback_data: 'u:role' }, { text: '⏯ Aktif/Nonaktif', callback_data: 'u:toggle' }],
         [{ text: '🗑 Hapus User', callback_data: 'u:del' }],
         [{ text: '🚫 Ban User', callback_data: 'b:menu' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+async function zamzyyMenu() {
+  const listText = await renderBotAccess();
+  return {
+    text:
+      '🔐 ZAMZYY — AKSES BOT\n\n' +
+      listText +
+      '\n\nPilih tombol di bawah untuk menambah, memban, atau membuka akses bot.\n' +
+      'Hanya pemilik bot yang bisa memakai menu ini.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '➕ Tambah Akses', callback_data: 'zy:add' }, { text: '🚫 Ban Akses', callback_data: 'zy:ban' }],
+        [{ text: '✅ Unban Akses', callback_data: 'zy:unban' }, { text: '🔄 Muat Ulang', callback_data: 'zy:list' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -1755,6 +1774,33 @@ async function advanceWizard(chatId, st, text) {
     await saveConfigRow(cfg);
     clearPending(chatId);
     await send(chatId, `✅ Proxy URL tersimpan${input === '-' ? ' (dikosongkan)' : ''}.`);
+    return;
+  }
+
+  if (st.kind === 'access_add' || st.kind === 'access_ban' || st.kind === 'access_unban') {
+    const idInput = String(input || '').trim().split(/\s+/)[0] || '';
+    if (!idInput) {
+      await send(chatId, '❌ Kirim chat_id atau @username. Contoh: 123456789 atau @budi');
+      return;
+    }
+    const status = st.kind === 'access_ban' ? 'banned' : 'active';
+    try {
+      const id = await saveBotAccess(idInput, status);
+      clearPending(chatId);
+      if (status === 'banned') {
+        ADMINS.delete(Number(id));
+        ADMINS.delete(id);
+        await send(chatId, `🚫 Akses bot untuk ${id} diblokir.`);
+      } else if (st.kind === 'access_unban') {
+        await send(chatId, `✅ Ban akses bot untuk ${id} dibuka. Kirim kode akses untuk terhubung.`);
+      } else {
+        await send(chatId, `✅ Akses bot diberikan ke ${id}. Orang itu harus mengirim kode akses untuk terhubung.`);
+      }
+      const m = await zamzyyMenu();
+      await send(chatId, m.text, { reply_markup: m.reply_markup });
+    } catch (e) {
+      await send(chatId, `❌ Gagal menyimpan akses: ${accessError(e)}`);
+    }
     return;
   }
 
@@ -2485,8 +2531,47 @@ async function handleCallback(cb) {
   const messageId = cb.message?.message_id;
   const data = String(cb.data || '');
   if (!chatId) return;
-  if (!(await hasBotAccess(chatId, cb.from?.username || '', cb.from?.id ?? chatId))) {
+  const actorId = cb.from?.id ?? chatId;
+  const isZamzyyCb = data === 'm:zamzyy' || data.startsWith('zy:');
+  if (isZamzyyCb && !isOwner(actorId)) {
+    await answerCb(cb.id);
+    const extra = messageId ? { reply_to_message_id: messageId, allow_sending_without_reply: true } : {};
+    await send(chatId, 'lau siape mpruy? 😹', extra).catch(() => {});
+    return;
+  }
+  if (!(await hasBotAccess(chatId, cb.from?.username || '', actorId))) {
     await answerCb(cb.id, 'Kamu tidak punya akses ke bot ini');
+    return;
+  }
+
+  if (data === 'm:zamzyy') {
+    await answerCb(cb.id);
+    const m = await zamzyyMenu();
+    await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+  if (data.startsWith('zy:')) {
+    await answerCb(cb.id);
+    if (data === 'zy:list') {
+      const m = await zamzyyMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'zy:add') {
+      setPending(chatId, 'access_add', 'id', {});
+      await send(chatId, '➕ Kirim chat_id atau @username yang mau diberi akses bot.\nContoh: 123456789 atau @budi');
+      return;
+    }
+    if (data === 'zy:ban') {
+      setPending(chatId, 'access_ban', 'id', {});
+      await send(chatId, '🚫 Kirim chat_id atau @username yang mau diblokir akses bot.');
+      return;
+    }
+    if (data === 'zy:unban') {
+      setPending(chatId, 'access_unban', 'id', {});
+      await send(chatId, '✅ Kirim chat_id atau @username yang mau dibuka ban akses bot.');
+      return;
+    }
     return;
   }
 
