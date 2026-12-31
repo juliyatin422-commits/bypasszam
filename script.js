@@ -1,5 +1,5 @@
 
-// === Dukungan Full CSS Block (@keyframes, ::before, ::after) dari /setadminzam ===
+// === Dukungan Full CSS Block (@keyframes, ::before, ::after) untuk item toko ===
 const _injectedShopCssMap = new Set();
 
 function isFullCssBlock(code) {
@@ -712,9 +712,6 @@ function setupRedeemAndIntroListeners() {
             au.role = newRole.role;
             saveAuthUser(au);
             if (typeof updateHeaderUserUI === 'function') updateHeaderUserUI();
-            if (au.id && !String(au.id).startsWith('local-') && typeof supabaseRpcUser === 'function') {
-              supabaseRpcUser('user_sync_role', { p_user_id: au.id, p_role: newRole.role }).catch(() => {});
-            }
           }
         }
         if (redeemInput) redeemInput.value = '';
@@ -3394,7 +3391,7 @@ async function renderStickerGrid(forceRefresh = false) {
   if (!items.length) {
     grid.innerHTML = q
       ? `<div class="col-span-full text-center text-[11px] text-white/70 py-5">Stiker "${escapeChatHtml(q)}" belum tersedia.</div>`
-      : `<div class="col-span-full text-center text-[11px] text-white/65 py-5">Belum ada stiker. Admin bisa menambah di <b>/setadminuser</b> atau klik <b>+ Stiker</b>.</div>`;
+      : `<div class="col-span-full text-center text-[11px] text-white/65 py-5">Belum ada stiker. Tambahkan lewat menu <b>+ Stiker</b>.</div>`;
     return;
   }
 

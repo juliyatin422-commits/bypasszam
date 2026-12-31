@@ -189,7 +189,7 @@ async function sbAdminRpc(name, body = {}) {
   } catch (e) {
     if (/unauthorized/i.test(e.message)) {
       throw new Error(
-        'Password admin website ditolak server. Isi secret SUPABASE_ADMIN_PASSWORD dengan password yang bisa dipakai login di bypasszam.web.id/setadminredem.',
+        'Password admin website ditolak server. Periksa secret SUPABASE_ADMIN_PASSWORD.',
       );
     }
     throw e;
@@ -1022,7 +1022,7 @@ function banMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '🚫 Ban User', callback_data: 'b:add' }, { text: '📋 Daftar Ban', callback_data: 'b:list' }],
-        [{ text: '⬅️ Panel User', callback_data: 'm:u' }, { text: '🏠 Menu Utama', callback_data: 'm:home' }],
+        [{ text: '🏠 Menu Utama', callback_data: 'm:home' }],
       ],
     },
   };
@@ -1121,8 +1121,6 @@ function mainMenu(chatId) {
       'Pilih menu di bawah. Perubahan langsung tersimpan ke website.',
     reply_markup: {
       inline_keyboard: [
-        [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
-        [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
         [{ text: '🔐 Zamzyy — Akses Bot', callback_data: 'm:zamzyy' }],
         [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
@@ -1247,7 +1245,7 @@ async function shopMenu() {
     { text: `🗑 ${String(it.name || 'Item').slice(0, 30)}`, callback_data: `z:shopdel:${it.id}` },
   ]);
   kb.push([{ text: '➕ Tambah Item', callback_data: 'z:shopadd' }]);
-  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:z' }]);
+  kb.push([{ text: '🏠 Menu Utama', callback_data: 'm:home' }]);
   return { text, reply_markup: { inline_keyboard: kb } };
 }
 
@@ -1846,11 +1844,11 @@ async function renderCodes() {
 async function renderDeleteCodeMenu() {
   const rows = await sbAdminRpc('admin_list_codes');
   const list = (Array.isArray(rows) ? rows : []).slice(0, 30);
-  if (!list.length) return { text: 'Belum ada kode untuk dihapus.', reply_markup: { inline_keyboard: [[{ text: '⬅️ Kembali', callback_data: 'm:r' }]] } };
+  if (!list.length) return { text: 'Belum ada kode untuk dihapus.', reply_markup: { inline_keyboard: [[{ text: '🏠 Menu Utama', callback_data: 'm:home' }]] } };
   const kb = list.slice(0, 25).map((c) => [
     { text: `🗑 ${c.code} (${c.used_count || 0}/${c.max_uses || 1})`, callback_data: `c:del:${c.code}` },
   ]);
-  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:r' }]);
+  kb.push([{ text: '🏠 Menu Utama', callback_data: 'm:home' }]);
   return { text: '🗑 Pilih kode yang akan dihapus:', reply_markup: { inline_keyboard: kb } };
 }
 
@@ -1863,7 +1861,7 @@ async function renderRoles() {
     { text: `🗑 Hapus role ${r.name}`, callback_data: `r:del:${r.slug}` },
   ]);
   kb.push([{ text: '➕ Tambah Role', callback_data: 'r:new' }]);
-  kb.push([{ text: '⬅️ Kembali', callback_data: 'm:r' }]);
+  kb.push([{ text: '🏠 Menu Utama', callback_data: 'm:home' }]);
   return { text: `👑 DAFTAR ROLE\n\n${lines.join('\n')}`, reply_markup: { inline_keyboard: kb } };
 }
 
@@ -1948,7 +1946,6 @@ async function handleCommand(chatId, text, firstName) {
       chatId,
       '📖 DAFTAR PERINTAH ADMIN\n\n' +
         '🔑 REDEEM\n' +
-        '/setadminredem — panel redeem\n' +
         'kode <role> <durasi> <orang> [kode] — buat kode role\n' +
         'kodesaldo <saldo> <orang> [kode] — buat kode saldo\n' +
         'Contoh: kode premium 7 5 zam-PREM7\n' +
@@ -1960,7 +1957,6 @@ async function handleCommand(chatId, text, firstName) {
         '/hapusrole <slug>\n' +
         '/ubahpassword <password baru>\n\n' +
         '👥 USER\n' +
-        '/setadminuser — panel user\n' +
         '/users [cari] — lihat/cari user\n' +
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
@@ -1976,7 +1972,6 @@ async function handleCommand(chatId, text, firstName) {
         'Contoh: /ban budi perm spam\n' +
         'Contoh: /ban budi 60 spam\n\n' +
         '⚙️ KONFIGURASI\n' +
-        '/setadminzam — lihat konfigurasi API\n' +
         '/setapikey <key>\n' +
         '/setproxy <url|-> \n\n' +
         '🤖 AI\n' +
@@ -2059,24 +2054,8 @@ async function handleCommand(chatId, text, firstName) {
     return;
   }
 
-  if (cmd === '/setadminredem') {
-    if (!(await requireAdmin(chatId))) return;
-    const m = redeemMenu();
-    await send(chatId, m.text, { reply_markup: m.reply_markup });
-    return;
-  }
-
-  if (cmd === '/setadminuser') {
-    if (!(await requireAdmin(chatId))) return;
-    const m = userMenu();
-    await send(chatId, m.text, { reply_markup: m.reply_markup });
-    return;
-  }
-
-  if (cmd === '/setadminzam') {
-    if (!(await requireAdmin(chatId))) return;
-    const m = await configMenu();
-    await send(chatId, m.text, { reply_markup: m.reply_markup });
+  if (cmd === '/setadminredem' || cmd === '/setadminuser' || cmd === '/setadminzam') {
+    await send(chatId, 'Akses /setadmin sudah dihapus.');
     return;
   }
 
@@ -2680,19 +2659,8 @@ async function handleCallback(cb) {
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
-    if (data === 'm:r') {
-      const m = redeemMenu();
-      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
-      return;
-    }
-    if (data === 'm:u') {
-      const m = userMenu();
-      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
-      return;
-    }
-    if (data === 'm:z') {
-      const m = await configMenu();
-      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+    if (data === 'm:r' || data === 'm:u' || data === 'm:z') {
+      await send(chatId, 'Akses /setadmin sudah dihapus.');
       return;
     }
     if (data === 'm:host') {
@@ -2834,7 +2802,7 @@ async function handleCallback(cb) {
       const st = PENDING.get(chatId);
       const cat = data.slice('z:shopcat:'.length);
       if (!st || st.kind !== 'shop_add' || !['border', 'bubble', 'lainnya'].includes(cat)) {
-        await send(chatId, 'Sesi tambah item sudah berakhir. Buka /setadminzam lalu Kelola Toko.');
+        await send(chatId, 'Sesi tambah item sudah berakhir. Buka menu admin lalu Kelola Toko.');
         return;
       }
       st.data.category = cat;

@@ -6,10 +6,8 @@ Bot admin untuk website bypasszam.web.id. Bot memakai Supabase yang sama dengan 
 
 - `/start` — kirim banner video + tombol ke website.
 - Kirim kode akses langsung (tanpa `/login`) — terhubung sebagai admin bot. Kode diatur lewat secret `ADMIN_PASSWORD`.
-- `/setadminredem` — panel redeem: buat kode redeem role, buat kode saldo, daftar kode, hapus kode, kelola role, ubah password admin website.
-- `/setadminuser` — panel user: lihat/cari user, buat akun, ubah role, centang biru, aktif/nonaktif, hapus user.
+- Panel `/setadminredem`, `/setadminuser`, dan `/setadminzam` sudah dihapus. Perintah lain bot tetap berfungsi.
 - `/centang <username>` — beri centang biru ke user; `/uncentang <username>` — hapus centang biru. Username `zam` selalu punya centang biru otomatis.
-- `/setadminzam` — panel konfigurasi: lihat/ubah API key dan proxy URL.
 - `/help` — daftar semua perintah.
 
 ## Secret / environment variable
@@ -20,7 +18,7 @@ Simpan di Settings → Project settings → Secrets (Freebuff) atau di environme
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | ya | Token bot dari @BotFather |
 | `ADMIN_PASSWORD` | ya | Kode akses admin bot, dikirim langsung ke bot tanpa `/login` |
-| `SUPABASE_ADMIN_PASSWORD` | ya | Password admin panel website (yang dipakai di /setadminredem) |
+| `SUPABASE_ADMIN_PASSWORD` | ya | Password admin website untuk perintah admin bot |
 | `OWNER_CHAT_IDS` | tidak | Chat id pemilik bot yang boleh menambah/ban/unban akses (default `9045576850`) |
 | `ADMIN_CHAT_IDS` | tidak | Daftar chat id yang langsung diberi akses bot, pisah koma |
 | `SUPABASE_URL` | tidak | Default dari `config.json` |
