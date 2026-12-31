@@ -3263,6 +3263,8 @@ async function waResume() {
 // ---------------------------------------------------------------------------
 
 const SHOP_IMG_MAX_BYTES = 10 * 1024 * 1024;
+const SHOP_IMG_TARGET_BYTES = 950 * 1024;
+const SHOP_IMG_HARD_MAX_BYTES = 1500 * 1024;
 
 async function tgDownloadBuffer(fileId) {
   const f = await tg('getFile', { file_id: fileId });
@@ -3307,6 +3309,57 @@ function videoToGif(inputBuf, size, fps) {
   });
 }
 
+function imageToWebp(inputBuf, maxSide, quality) {
+  return new Promise((resolve, reject) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bz-webp-'));
+    const inFile = path.join(dir, 'in.img');
+    const outFile = path.join(dir, 'out.webp');
+    try {
+      fs.writeFileSync(inFile, inputBuf);
+    } catch (e) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      reject(e);
+      return;
+    }
+    const filter = `scale=${maxSide}:${maxSide}:force_original_aspect_ratio=decrease`;
+    const p = spawn('ffmpeg', ['-y', '-i', inFile, '-vf', filter, '-c:v', 'libwebp', '-quality', String(quality), outFile], { stdio: 'ignore' });
+    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch (e) {} }, 60000);
+    p.on('error', (e) => {
+      clearTimeout(timer);
+      fs.rmSync(dir, { recursive: true, force: true });
+      reject(e);
+    });
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      let out = null;
+      try {
+        if (code === 0 && fs.existsSync(outFile)) out = fs.readFileSync(outFile);
+      } catch (e) {}
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (out) resolve(out);
+      else reject(new Error('ffmpeg gagal mengubah gambar.'));
+    });
+  });
+}
+
+async function shrinkGif(inputBuf, targetBytes) {
+  let best = null;
+  let lastErr = null;
+  for (const [size, fps] of [[200, 14], [160, 12], [128, 10], [96, 8], [72, 6]]) {
+    let gif = null;
+    try {
+      gif = await videoToGif(inputBuf, size, fps);
+    } catch (e) {
+      lastErr = e;
+      continue;
+    }
+    if (gif && gif.length <= targetBytes) return gif;
+    if (gif && (!best || gif.length < best.length)) best = gif;
+  }
+  if (best) return best;
+  throw lastErr || new Error('Gagal mengubah GIF animasi. Kirim GIF lewat tombol "Kirim sebagai file" (dokumen .gif), atau kirim foto biasa.');
+}
+
 async function shopMediaToCode(msg) {
   let buf = null;
   let mime = '';
@@ -3347,30 +3400,28 @@ async function shopMediaToCode(msg) {
     return null;
   }
   if (!buf || !buf.length) throw new Error('File kosong.');
-  if (isAnim) {
-    let best = null;
-    let ffmpegErr = null;
-    for (const [size, fps] of [[160, 12], [128, 10], [96, 8]]) {
-      let gif = null;
-      try {
-        gif = await videoToGif(buf, size, fps);
-      } catch (e) {
-        ffmpegErr = e;
-        continue;
-      }
-      if (gif && gif.length <= SHOP_IMG_MAX_BYTES) { best = gif; break; }
-      if (gif && (!best || gif.length < best.length)) best = gif;
-    }
-    if (!best) {
-      throw new Error('Gagal mengubah GIF animasi. Kirim GIF lewat tombol "Kirim sebagai file" (dokumen .gif), atau kirim foto biasa.');
-    }
-    if (best.length > SHOP_IMG_MAX_BYTES) {
-      throw new Error(`GIF terlalu besar (${(best.length / 1048576).toFixed(1)} MB, maks 10 MB). Kirim GIF yang lebih kecil.`);
-    }
-    buf = best;
-    mime = 'image/gif';
-  } else if (buf.length > SHOP_IMG_MAX_BYTES) {
+  if (buf.length > SHOP_IMG_MAX_BYTES) {
     throw new Error(`Gambar terlalu besar (${(buf.length / 1048576).toFixed(1)} MB, maks 10 MB). Kirim gambar yang lebih kecil.`);
+  }
+  if (isAnim) {
+    buf = await shrinkGif(buf, SHOP_IMG_TARGET_BYTES);
+    mime = 'image/gif';
+  } else if (mime === 'image/gif' && buf.length > SHOP_IMG_TARGET_BYTES) {
+    buf = await shrinkGif(buf, SHOP_IMG_TARGET_BYTES);
+  } else if (buf.length > SHOP_IMG_TARGET_BYTES) {
+    for (const [side, q] of [[320, 80], [192, 70]]) {
+      try {
+        const webp = await imageToWebp(buf, side, q);
+        if (webp && webp.length < buf.length) {
+          buf = webp;
+          mime = 'image/webp';
+        }
+      } catch (e) {}
+      if (buf.length <= SHOP_IMG_TARGET_BYTES) break;
+    }
+  }
+  if (buf.length > SHOP_IMG_HARD_MAX_BYTES) {
+    throw new Error(`Media masih terlalu besar setelah dikompres (${(buf.length / 1048576).toFixed(1)} MB). Pakai GIF yang lebih pendek atau gambar yang lebih kecil.`);
   }
   return { code: `img:data:${mime};base64,${buf.toString('base64')}`, bytes: buf.length };
 }
