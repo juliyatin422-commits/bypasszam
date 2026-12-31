@@ -293,6 +293,9 @@ function loadUserRole() {
         return getDefaultRole();
       }
     }
+    if (normalizeRoleSlug(r.role) !== 'gratis' && typeof getRoleDisplayLabel === 'function') {
+      r.roleName = getRoleDisplayLabel(r.role);
+    }
     return r;
   } catch (e) {
     return getDefaultRole();
@@ -2557,7 +2560,11 @@ function normalizeRoleSlug(r) {
 
 function getRoleDisplayLabel(r) {
   const slug = normalizeRoleSlug(r);
+  if (slug === 'developer') return 'Developer';
   if (slug === 'admin') return 'Admin';
+  if (slug === 'mythic') return 'Mythic';
+  if (slug === 'legend') return 'Legend';
+  if (slug === 'vip') return 'VIP';
   if (slug === 'premium_trial') return 'Fortunzy';
   if (slug === 'premium') return 'Premium';
   return 'Free';
@@ -2604,7 +2611,7 @@ function renderChatMessages() {
   box.innerHTML = chatMessagesData.map(m => {
     const isMe = me && (m.user_id === me.id || m.username === me.username);
     const rSlug = String(m.username || '').toLowerCase() === 'zam' ? 'developer' : normalizeRoleSlug(m.role);
-    const rLabel = getRoleDisplayLabel(m.role);
+    const rLabel = getRoleDisplayLabel(rSlug);
     const avHtml = m.avatar_url
       ? `<img src="${escapeChatHtml(m.avatar_url)}" alt="${escapeChatHtml(m.username)}" loading="lazy" />`
       : `<div class="role-avatar-fb">${escapeChatHtml((m.username || '?').slice(0,2).toUpperCase())}</div>`;
