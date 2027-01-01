@@ -355,6 +355,14 @@ function saldoFeatureError(e) {
   return `❌ Gagal memuat saldo: ${m}`;
 }
 
+function giftFeatureError(e) {
+  const m = String(e?.message || e || '');
+  if (/admin_gift|schema cache|does not exist|Could not find/i.test(m)) {
+    return '⚠️ Fitur gift belum aktif. Jalankan supabase-gift.sql di SQL Editor Supabase.';
+  }
+  return `❌ Gagal memproses gift: ${m}`;
+}
+
 async function renderUserSaldo(username, limit = 15) {
   let data;
   try {
@@ -1207,6 +1215,7 @@ async function mainMenu(chatId) {
         [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
         [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
         [{ text: '🔐 Zamzyy — Akses Bot', callback_data: 'm:zamzyy' }],
+        [{ text: '🎁 Gift — Kirim ke @user', callback_data: 'm:gift' }],
         [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
         [{ text: '🌐 Buka bypasszam.web.id', url: siteUrl }],
@@ -1287,6 +1296,26 @@ async function zamzyyMenu() {
       inline_keyboard: [
         [{ text: '➕ Tambah Akses', callback_data: 'zy:add' }, { text: '🚫 Ban Akses', callback_data: 'zy:ban' }],
         [{ text: '✅ Unban Akses', callback_data: 'zy:unban' }, { text: '🔄 Muat Ulang', callback_data: 'zy:list' }],
+        [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
+      ],
+    },
+  };
+}
+
+function giftMenu() {
+  return {
+    text:
+      '🎁 FITUR GIFT\n\n' +
+      'Kirim hadiah ke user website (@username):\n' +
+      '💰 Duit — tambah saldo\n' +
+      '👑 Role — ganti role\n' +
+      '🖼 Border / 💬 Bubble / ✨ Lainnya — kirim item toko\n\n' +
+      'Pilih jenis hadiah di bawah.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '💰 Duit (Saldo)', callback_data: 'gf:saldo' }, { text: '👑 Role', callback_data: 'gf:role' }],
+        [{ text: '🖼 Border', callback_data: 'gf:border' }, { text: '💬 Bubble', callback_data: 'gf:bubble' }],
+        [{ text: '✨ Lainnya', callback_data: 'gf:lainnya' }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -1703,6 +1732,67 @@ async function advanceWizard(chatId, st, text) {
     return;
   }
 
+  if (st.kind === 'gift') {
+    if (st.step === 'user') {
+      const user = await findUser(input);
+      if (!user) {
+        await send(chatId, `❌ User "${input}" tidak ditemukan. Coba lagi atau /batal.`);
+        return;
+      }
+      st.data.username = user.username;
+      const kind = st.data.kind;
+      const catLabel = kind === 'bubble' ? 'Bubble Chat' : kind === 'lainnya' ? 'Lainnya' : 'Border PP';
+      if (kind === 'saldo') {
+        st.step = 'amount';
+        await send(chatId, `🎁 GIFT DUIT\n\nTarget: @${user.username}\n\nLangkah 2/2: kirim nominal saldo (angka), contoh: 10000`);
+        return;
+      }
+      if (kind === 'role') {
+        st.step = 'role';
+        const roles = await getRoles();
+        await send(chatId, `🎁 GIFT ROLE\n\nTarget: @${user.username}\n\nLangkah 2/2: pilih role yang mau dikirim:`, {
+          reply_markup: roleKeyboard('gfrole', roles),
+        });
+        return;
+      }
+      st.step = 'item';
+      const items = (await shopListItems()).filter((it) => it.category === kind);
+      if (!items.length) {
+        clearPending(chatId);
+        await send(chatId, `Belum ada item ${catLabel} di toko.`);
+        return;
+      }
+      const kb = items.slice(0, 25).map((it) => [
+        { text: `🎁 ${String(it.name || 'Item').slice(0, 40)}`, callback_data: `gfitem:${kind}:${it.id}` },
+      ]);
+      kb.push([{ text: '❌ Batal', callback_data: 'w:cancel' }]);
+      await send(chatId, `🎁 GIFT ${catLabel.toUpperCase()}\n\nTarget: @${user.username}\n\nLangkah 2/2: pilih item yang mau dikirim:`, {
+        reply_markup: { inline_keyboard: kb },
+      });
+      return;
+    }
+    if (st.step === 'amount') {
+      const amount = parseInt(input.replace(/[^0-9]/g, ''), 10);
+      if (!Number.isFinite(amount) || amount < 1) {
+        await send(chatId, '❌ Masukkan nominal saldo lebih dari 0. Contoh: 10000');
+        return;
+      }
+      try {
+        const res = await sbAdminRpc('admin_gift', {
+          p_username: st.data.username,
+          p_kind: 'saldo',
+          p_value: String(amount),
+        });
+        clearPending(chatId);
+        await send(chatId, `✅ Duit ${fmtRupiah(amount)} terkirim ke @${st.data.username}.\nSaldo sekarang: ${fmtRupiah(res?.saldo ?? 0)}`);
+      } catch (e) {
+        await send(chatId, giftFeatureError(e));
+      }
+      return;
+    }
+    return;
+  }
+
   if (st.kind === 'user_saldo') {
     clearPending(chatId);
     await send(chatId, await renderUserSaldo(input.trim().replace(/^@/, '')));
@@ -2070,6 +2160,7 @@ async function handleCommand(chatId, text, firstName) {
         '/users [cari] — lihat/cari user\n' +
         '/saldo [username] — lihat saldo user dan asal saldonya\n' +
         '/developer <username> — jadikan role developer\n' +
+        '/gift — kirim duit, role, border, atau item toko ke @user\n' +
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
         '/centang <username> — beri centang biru\n' +
@@ -2463,6 +2554,12 @@ async function handleCommand(chatId, text, firstName) {
     await send(chatId, `💎 Role @${user.username} sekarang developer (sebelumnya ${user.role || 'gratis'}).`);
     return;
   }
+  if (cmd === '/gift' || cmd === '/hadiah') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = giftMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
   if (cmd === '/buatakun') {
     if (args.length >= 2) {
       const [username, password, role = 'gratis'] = args;
@@ -2831,6 +2928,11 @@ async function handleCallback(cb) {
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
+    if (data === 'm:gift') {
+      const m = giftMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
     if (data === 'm:host') {
       const m = hostMenu();
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
@@ -2848,6 +2950,55 @@ async function handleCallback(cb) {
   await answerCb(cb.id);
 
   try {
+    if (data === 'gf:menu') {
+      const m = giftMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data.startsWith('gfrole:')) {
+      const st = PENDING.get(chatId);
+      const slug = data.slice('gfrole:'.length);
+      if (!st || st.kind !== 'gift' || st.step !== 'role') {
+        await send(chatId, 'Sesi gift sudah berakhir. Buka menu Gift lagi.');
+        return;
+      }
+      try {
+        await sbAdminRpc('admin_gift', { p_username: st.data.username, p_kind: 'role', p_value: slug });
+        clearPending(chatId);
+        const roles = await getRoles().catch(() => []);
+        await send(chatId, `✅ Role ${roleLabel(roles, slug)} terkirim ke @${st.data.username}.`);
+      } catch (e) {
+        await send(chatId, giftFeatureError(e));
+      }
+      return;
+    }
+    if (data.startsWith('gfitem:')) {
+      const st = PENDING.get(chatId);
+      const rest = data.slice('gfitem:'.length);
+      const cut = rest.indexOf(':');
+      const cat = cut >= 0 ? rest.slice(0, cut) : '';
+      const itemId = cut >= 0 ? rest.slice(cut + 1) : '';
+      if (!st || st.kind !== 'gift' || st.step !== 'item' || st.data.kind !== cat) {
+        await send(chatId, 'Sesi gift sudah berakhir. Buka menu Gift lagi.');
+        return;
+      }
+      try {
+        const res = await sbAdminRpc('admin_gift', { p_username: st.data.username, p_kind: cat, p_value: itemId });
+        clearPending(chatId);
+        await send(chatId, `✅ Item ${res?.item || 'toko'} terkirim ke @${st.data.username}.`);
+      } catch (e) {
+        await send(chatId, giftFeatureError(e));
+      }
+      return;
+    }
+    if (data.startsWith('gf:')) {
+      const kind = data.slice('gf:'.length);
+      if (!['saldo', 'role', 'border', 'bubble', 'lainnya'].includes(kind)) return;
+      const label = kind === 'saldo' ? 'DUIT (SALDO)' : kind === 'role' ? 'ROLE' : kind === 'bubble' ? 'BUBBLE CHAT' : kind === 'lainnya' ? 'LAINNYA' : 'BORDER PP';
+      setPending(chatId, 'gift', 'user', { kind });
+      await send(chatId, `🎁 GIFT ${label}\n\nKirim username target (boleh pakai @), contoh: @budi`);
+      return;
+    }
     if (data === 'c:new') {
       setPending(chatId, 'quick_code', 'line', {});
       await send(chatId, QUICK_CODE_HELP);
