@@ -1190,6 +1190,8 @@ function mainMenu(chatId) {
       'Pilih menu di bawah. Perubahan langsung tersimpan ke website.',
     reply_markup: {
       inline_keyboard: [
+        [{ text: '🔑 Setadmin Redem', callback_data: 'm:r' }, { text: '👥 Setadmin User', callback_data: 'm:u' }],
+        [{ text: '⚙️ Setadmin Zam (Konfigurasi)', callback_data: 'm:z' }],
         [{ text: '🔐 Zamzyy — Akses Bot', callback_data: 'm:zamzyy' }],
         [{ text: '🖥 Buat Panel & VPS', callback_data: 'm:host' }],
         [{ text: '🤖 Menu AI', callback_data: 'm:ai' }],
@@ -2149,8 +2151,24 @@ async function handleCommand(chatId, text, firstName) {
     return;
   }
 
-  if (cmd === '/setadminredem' || cmd === '/setadminuser' || cmd === '/setadminzam') {
-    await send(chatId, 'Akses /setadmin sudah dihapus.');
+  if (cmd === '/setadminredem') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = redeemMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+
+  if (cmd === '/setadminuser') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = userMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
+    return;
+  }
+
+  if (cmd === '/setadminzam') {
+    if (!(await requireAdmin(chatId))) return;
+    const m = await configMenu();
+    await send(chatId, m.text, { reply_markup: m.reply_markup });
     return;
   }
 
@@ -2783,8 +2801,19 @@ async function handleCallback(cb) {
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
-    if (data === 'm:r' || data === 'm:u' || data === 'm:z') {
-      await send(chatId, 'Akses /setadmin sudah dihapus.');
+    if (data === 'm:r') {
+      const m = redeemMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:u') {
+      const m = userMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
+      return;
+    }
+    if (data === 'm:z') {
+      const m = await configMenu();
+      await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
     if (data === 'm:host') {
