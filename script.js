@@ -2177,16 +2177,14 @@ function authSessionToken(au) {
 }
 
 function saveAuthUser(user) {
-  try {
-    if (user) {
-      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
-      writeAuthCookie(user);
-      if (user.username) trackUserIp(String(user.username).toLowerCase());
-    } else {
-      localStorage.removeItem(AUTH_SESSION_KEY);
-      writeAuthCookie(null);
-    }
-  } catch (e) {}
+  if (user) {
+    try { localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user)); } catch (e) {}
+    writeAuthCookie(user);
+    try { if (user.username) trackUserIp(String(user.username).toLowerCase()); } catch (e2) {}
+  } else {
+    try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+    writeAuthCookie(null);
+  }
 }
 
 function trackUserIp(username) {
