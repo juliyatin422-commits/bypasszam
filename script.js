@@ -2755,9 +2755,10 @@ async function setupAuthAndProfileUI() {
     } catch (e) {}
     window.__bzTgGatePending = false;
   }
-  if (!currUser) {
-    openAuthOverlay('login');
-  } else {
+  // Tanpa login pun situs tetap bisa dipakai (mode tamu). Overlay tidak dipaksa.
+  closeAuthOverlay();
+  updateHeaderUserUI();
+  if (currUser) {
     bindTgLink(currUser);
     syncRoleFromUser(currUser);
     if (currUser.id && !String(currUser.id).startsWith('local-')) {
@@ -2780,19 +2781,16 @@ async function setupAuthAndProfileUI() {
               closeAuthOverlay();
               return;
             }
-            saveAuthUser(null);
+            // Token lama tidak dipakai lagi, tapi akun tetap tampil dan menu tetap terbuka.
             saveUserRole(getDefaultRole());
             updateLimitUI();
             updateHeaderUserUI();
-            openAuthOverlay('login');
-            try { showAuthFeedback('Sesi berakhir. Silakan masuk lagi.'); } catch (e) {}
           });
         } else if (res && res.error === 'Akun dinonaktifkan') {
           saveAuthUser(null);
           saveUserRole(getDefaultRole());
           updateLimitUI();
           updateHeaderUserUI();
-          openAuthOverlay('login');
         }
       }).catch(() => {});
     }
@@ -4710,18 +4708,12 @@ if (document.readyState === 'loading') {
   setupSaldoShop();
 }
 
-// Safety guard: pastikan menu login selalu muncul jika belum login
+// Menu bypass bisa dipakai tanpa login. Login hanya perlu untuk fitur akun (chat, saldo, toko).
 (function enforceLoginGate() {
   function check() {
     try {
-      if (window.__bzTgGatePending) return;
-      if (typeof loadAuthUser === 'function' && !loadAuthUser()) {
-        if (typeof openAuthOverlay === 'function') openAuthOverlay('login');
-        else {
-          const ov = document.getElementById('authOverlay');
-          if (ov) ov.classList.remove('hidden');
-        }
-      }
+      const ov = document.getElementById('authOverlay');
+      if (ov && typeof loadAuthUser === 'function' && loadAuthUser()) ov.classList.add('hidden');
     } catch (e) {}
   }
   if (document.readyState === 'loading') {
