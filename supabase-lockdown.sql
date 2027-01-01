@@ -1,15 +1,6 @@
--- ============================================================
--- LOCKDOWN ADMIN & TUTUP CELAH HACK
--- Jalankan di Supabase -> SQL Editor. Aman dijalankan berulang.
--- PENTING: jalankan file ini DULU, lalu jalankan supabase-critical-fix.sql.
--- ============================================================
-
--- 1. Tutup celah eskalasi role: user_sync_role bisa dipanggil tanpa login
---    dan menerima role apa pun (termasuk developer/admin).
 revoke all on function public.user_sync_role(uuid, text) from public, anon, authenticated;
 drop function if exists public.user_sync_role(uuid, text);
 
--- 2. Perbaiki tukar role: harga dihitung di server, bukan dari angka kiriman browser.
 create or replace function public.user_exchange_role(p_user_id uuid, p_role text, p_price integer default null)
 returns jsonb
 language plpgsql
@@ -49,7 +40,6 @@ end $$;
 revoke all on function public.user_exchange_role(uuid, text, integer) from public;
 grant execute on function public.user_exchange_role(uuid, text, integer) to anon, authenticated;
 
--- 3. Perbaiki tukar limit: harga dihitung di server, bukan dari angka kiriman browser.
 create or replace function public.user_exchange_limit(p_user_id uuid, p_limit_amount integer, p_price integer default null)
 returns jsonb
 language plpgsql
@@ -88,26 +78,20 @@ end $$;
 revoke all on function public.user_exchange_limit(uuid, integer, integer) from public;
 grant execute on function public.user_exchange_limit(uuid, integer, integer) to anon, authenticated;
 
--- 4. Cabut semua role admin/developer selain zam.
 update public.app_users
 set role = 'gratis'
 where lower(coalesce(username, '')) <> 'zam'
   and role in ('admin', 'developer');
 
--- 5. Ban akun pelaku.
 insert into public.user_bans (username, reason, permanent, expires_at)
 values ('yumz', 'hack database / akses admin ilegal', true, null)
 on conflict (username) do update
 set reason = excluded.reason, permanent = true, expires_at = null, created_at = now();
 
--- 6. Cabut akses bot yang tidak dikenal.
 update public.bot_access
 set status = 'banned', note = 'dicabut saat lockdown admin', updated_at = now()
 where chat_id = '@dhanx77' or lower(username) = 'dhanx77';
 
--- 7. AUTO-BAN LOGIN PAKE EMAIL
---    Akun yang username atau emailnya berisi alamat email langsung diban permanen,
---    beserta semua IP yang tercatat di user_ips.
 create or replace function public.ban_email_login_user(p_username text, p_reason text default 'login pake email')
 returns jsonb
 language plpgsql
@@ -142,7 +126,6 @@ begin
 end $$;
 revoke all on function public.ban_email_login_user(text, text) from public, anon, authenticated;
 
--- 7a. Saat akun login/daftar dengan email, langsung diban.
 create or replace function public.enforce_ban_email_login()
 returns trigger
 language plpgsql
@@ -164,7 +147,6 @@ create trigger trg_ban_email_login
   after insert or update of last_login_at, email, username on public.app_users
   for each row execute function public.enforce_ban_email_login();
 
--- 7b. Saat IP akun email tercatat, IP-nya ikut diban.
 create or replace function public.enforce_ban_email_track()
 returns trigger
 language plpgsql
@@ -195,10 +177,6 @@ create trigger trg_ban_email_track
   after insert or update on public.user_ips
   for each row execute function public.enforce_ban_email_track();
 
--- 8. JEBAKAN URL /setadmin LAMA
---    Halaman 404 memanggil ini saat ada yang mencoba /setadminuser, /setadminredem,
---    atau /setadminzam. IP langsung diban. Kalau akun yang login memakai email,
---    akun itu ikut diban beserta IP-nya.
 create or replace function public.public_report_admin_probe(p_ip text default '', p_username text default '')
 returns jsonb
 language plpgsql
@@ -230,8 +208,6 @@ end $$;
 revoke all on function public.public_report_admin_probe(text, text) from public;
 grant execute on function public.public_report_admin_probe(text, text) to anon, authenticated;
 
--- 9. RIWAYAT SALDO (lihat saldo user dan bagaimana mereka mendapatkannya)
---    Setiap perubahan saldo di app_users dicatat ke saldo_history.
 create table if not exists public.saldo_history (
   id bigserial primary key,
   user_id uuid not null,
@@ -247,7 +223,6 @@ create index if not exists idx_saldo_history_user on public.saldo_history (user_
 alter table public.saldo_history enable row level security;
 revoke all on table public.saldo_history from anon, authenticated, public;
 
--- Catat saldo yang sudah ada sebelum riwayat aktif (hanya sekali per user).
 insert into public.saldo_history (user_id, username, delta, saldo_before, saldo_after, source, detail)
 select u.id, u.username, coalesce(u.saldo, 0), 0, coalesce(u.saldo, 0), 'saldo awal', 'Saldo sebelum riwayat aktif'
 from public.app_users u

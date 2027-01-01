@@ -1,19 +1,3 @@
--- ============================================================
--- CRITICAL SECURITY FIX — PoC bypasszam.web.id (31 Des 2026)
--- Jalankan di Supabase -> SQL Editor, SETELAH supabase-lockdown.sql.
--- Aman dijalankan berulang.
---
--- Isi:
---  1. Hapus user_sync_role (eskalasi role tanpa login).
---  2. public_get_config tidak lagi membocorkan api_key.
---  3. Sesi login (token) untuk semua RPC user: user_get_wallet,
---     user_get_by_id, user_update_profile, user_redeem_code,
---     user_buy_item, user_equip_item, user_consume_bonus_limit,
---     user_exchange_role, user_exchange_limit, chat_send_message,
---     chat_delete_message.
--- ============================================================
-
--- 1. HAPUS user_sync_role -------------------------------------------------
 do $$
 declare r record;
 begin
@@ -28,7 +12,6 @@ begin
   end loop;
 end $$;
 
--- 2. public_get_config TANPA api_key -------------------------------------
 create or replace function public.public_get_config()
 returns jsonb
 language plpgsql
@@ -51,7 +34,6 @@ end $$;
 revoke all on function public.public_get_config() from public;
 grant execute on function public.public_get_config() to anon, authenticated;
 
--- 3. SESI LOGIN (TOKEN) ---------------------------------------------------
 create extension if not exists pgcrypto;
 
 alter table public.app_users add column if not exists session_token_hash text;
@@ -92,7 +74,6 @@ as $$
 $$;
 revoke all on function public.session_token_ok(uuid, text) from public, anon, authenticated;
 
--- 4. SIMPAN FUNGSI LAMA SEBAGAI _v1_* (tidak bisa dipanggil publik) ------
 do $$
 declare
   r record;
@@ -123,7 +104,6 @@ begin
   end loop;
 end $$;
 
--- Buang overload lama tukar role/limit kalau masih ada versi 3 argumen.
 do $$
 declare r record;
 begin
@@ -139,9 +119,6 @@ begin
   end loop;
 end $$;
 
--- 5. WRAPPER BARU (WAJIB TOKEN SESI) -------------------------------------
-
--- LOGIN: buat token sesi baru setelah password benar.
 create or replace function public.user_login(p_username text, p_password text)
 returns jsonb
 language plpgsql
@@ -174,7 +151,6 @@ end $$;
 revoke all on function public.user_login(text, text) from public;
 grant execute on function public.user_login(text, text) to anon, authenticated;
 
--- REGISTER: role selalu gratis + token sesi.
 create or replace function public.user_register(
   p_username text,
   p_display_name text,
@@ -219,7 +195,6 @@ end $$;
 revoke all on function public.user_register(text, text, text, text, text) from public;
 grant execute on function public.user_register(text, text, text, text, text) to anon, authenticated;
 
--- GET BY ID
 create or replace function public.user_get_by_id(p_user_id uuid, p_token text default null)
 returns jsonb
 language plpgsql
@@ -241,7 +216,6 @@ end $$;
 revoke all on function public.user_get_by_id(uuid, text) from public;
 grant execute on function public.user_get_by_id(uuid, text) to anon, authenticated;
 
--- UPDATE PROFILE
 create or replace function public.user_update_profile(
   p_user_id uuid,
   p_avatar_id text default null,
@@ -266,7 +240,6 @@ end $$;
 revoke all on function public.user_update_profile(uuid, text, text, text) from public;
 grant execute on function public.user_update_profile(uuid, text, text, text) to anon, authenticated;
 
--- GET WALLET
 create or replace function public.user_get_wallet(p_user_id uuid, p_token text default null)
 returns jsonb
 language plpgsql
@@ -282,7 +255,6 @@ end $$;
 revoke all on function public.user_get_wallet(uuid, text) from public;
 grant execute on function public.user_get_wallet(uuid, text) to anon, authenticated;
 
--- BUY ITEM
 create or replace function public.user_buy_item(p_user_id uuid, p_item_id uuid, p_token text default null)
 returns jsonb
 language plpgsql
@@ -298,7 +270,6 @@ end $$;
 revoke all on function public.user_buy_item(uuid, uuid, text) from public;
 grant execute on function public.user_buy_item(uuid, uuid, text) to anon, authenticated;
 
--- EQUIP ITEM
 create or replace function public.user_equip_item(
   p_user_id uuid,
   p_category text,
@@ -323,7 +294,6 @@ end $$;
 revoke all on function public.user_equip_item(uuid, text, text, text) from public;
 grant execute on function public.user_equip_item(uuid, text, text, text) to anon, authenticated;
 
--- CONSUME BONUS LIMIT
 create or replace function public.user_consume_bonus_limit(p_user_id uuid, p_token text default null)
 returns jsonb
 language plpgsql
@@ -339,7 +309,6 @@ end $$;
 revoke all on function public.user_consume_bonus_limit(uuid, text) from public;
 grant execute on function public.user_consume_bonus_limit(uuid, text) to anon, authenticated;
 
--- REDEEM CODE
 create or replace function public.user_redeem_code(
   p_code text,
   p_user_id uuid default null,
@@ -361,7 +330,6 @@ end $$;
 revoke all on function public.user_redeem_code(text, uuid, text) from public;
 grant execute on function public.user_redeem_code(text, uuid, text) to anon, authenticated;
 
--- CHAT SEND (username & role diambil dari database, bukan kiriman browser)
 create or replace function public.chat_send_message(
   p_user_id uuid,
   p_username text,
@@ -415,7 +383,6 @@ end $$;
 revoke all on function public.chat_send_message(uuid, text, text, text, text, text, text, uuid, text, text, text, text, text, text) from public;
 grant execute on function public.chat_send_message(uuid, text, text, text, text, text, text, uuid, text, text, text, text, text, text) to anon, authenticated;
 
--- CHAT DELETE (hak admin dari database)
 create or replace function public.chat_delete_message(
   p_id text,
   p_user_id text default '',
@@ -453,7 +420,6 @@ end $$;
 revoke all on function public.chat_delete_message(text, text, boolean, text) from public;
 grant execute on function public.chat_delete_message(text, text, boolean, text) to anon, authenticated;
 
--- EXCHANGE LIMIT (harga server-side + token sesi)
 create or replace function public.user_exchange_limit(
   p_user_id uuid,
   p_limit_amount integer,
@@ -497,7 +463,6 @@ end $$;
 revoke all on function public.user_exchange_limit(uuid, integer, integer, text) from public;
 grant execute on function public.user_exchange_limit(uuid, integer, integer, text) to anon, authenticated;
 
--- EXCHANGE ROLE (harga server-side + token sesi)
 create or replace function public.user_exchange_role(
   p_user_id uuid,
   p_role text,
@@ -542,7 +507,6 @@ end $$;
 revoke all on function public.user_exchange_role(uuid, text, integer, text) from public;
 grant execute on function public.user_exchange_role(uuid, text, integer, text) to anon, authenticated;
 
--- 6. CABUT AKSES PUBLIK KE FUNGSI LAMA & HELPER -------------------------
 do $$
 declare r record;
 begin
@@ -561,8 +525,3 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
-
--- ============================================================
--- SELESAI. Uji dari browser: login ulang, buka toko/saldo/chat.
--- RPC user tanpa p_token yang benar harus menjawab "Sesi tidak valid".
--- ============================================================
