@@ -195,7 +195,7 @@ async function sbAdminRpc(name, body = {}) {
     throw e;
   }
   if (data && typeof data === 'object' && data.ok === false) {
-    throw new Error(data.message || 'Ditolak server');
+    throw new Error(data.error || data.message || 'Ditolak server');
   }
   return data;
 }
@@ -360,6 +360,8 @@ async function renderUserSaldo(username, limit = 15) {
   try {
     data = await sbAdminRpc('admin_get_user_saldo', { p_username: username, p_limit: limit });
   } catch (e) {
+    const msg = String(e?.message || e || '');
+    if (/tidak ditemukan|kosong/i.test(msg)) return `❌ ${msg}`;
     return saldoFeatureError(e);
   }
   if (!data || data.ok === false) {
@@ -393,7 +395,7 @@ async function renderSaldoList(limit = 20) {
   } catch (e) {
     return saldoFeatureError(e);
   }
-  const list = Array.isArray(rows) ? rows : [];
+  const list = (Array.isArray(rows) ? rows : []).slice().sort((a, b) => Number(b?.saldo || 0) - Number(a?.saldo || 0));
   if (!list.length) return '💰 Belum ada user yang punya saldo.';
   const lines = list.map((u, i) => `${i + 1}. @${u.username} — ${fmtRupiah(u.saldo)} • ${roleLabel([], u.role || 'gratis')}`);
   return `💰 DAFTAR SALDO USER (${list.length})\n\n${lines.join('\n')}\n\nKetik /saldo <username> untuk lihat asal saldo user.`;

@@ -2784,12 +2784,9 @@ async function setupAuthAndProfileUI() {
               closeAuthOverlay();
               return;
             }
-            saveAuthUser(null);
-            saveUserRole(getDefaultRole());
-            updateLimitUI();
+            syncRoleFromUser(currUser);
             updateHeaderUserUI();
-            openAuthOverlay('login');
-            try { showAuthFeedback('Sesi berakhir. Silakan masuk lagi.'); } catch (e) {}
+            closeAuthOverlay();
           });
         } else if (res && res.error === 'Akun dinonaktifkan') {
           saveAuthUser(null);
