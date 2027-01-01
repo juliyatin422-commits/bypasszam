@@ -3203,9 +3203,11 @@ async function sendGlobalChatMessage(audioUrl = '') {
       if (res.row.created_at) chatLastCreatedAt = res.row.created_at;
       if (res.row.created_at && Date.now() - chatLastFullSync > 60000) chatLastFullSync = Date.now();
     } else {
+      if (typeof showToast === 'function') showToast((res && res.error) || 'Gagal kirim pesan. Coba lagi.');
       await fetchGlobalChat(true);
     }
   } catch (e) {
+    if (typeof showToast === 'function') showToast('Gagal kirim pesan. Coba lagi.');
     const localRow = {
       id: `l-${Date.now()}`,
       user_id: me.id,
