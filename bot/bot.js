@@ -1182,8 +1182,20 @@ function parseRoleArgs(args, roles) {
 // Menus
 // ---------------------------------------------------------------------------
 
-function mainMenu(chatId) {
-  const siteUrl = SITE + (chatId ? `?tg=${encodeURIComponent(chatId)}` : '');
+async function siteLink(chatId) {
+  const base = SITE + (chatId ? `?tg=${encodeURIComponent(chatId)}` : '');
+  if (!chatId || !SB_ADMIN_PASSWORD) return base;
+  try {
+    const d = await sbAdminRpc('tg_issue_link', { p_chat_id: String(chatId) });
+    if (d && d.ok && d.ts && d.sig) {
+      return `${base}&ts=${encodeURIComponent(d.ts)}&sig=${encodeURIComponent(d.sig)}`;
+    }
+  } catch (e) {}
+  return base;
+}
+
+async function mainMenu(chatId) {
+  const siteUrl = await siteLink(chatId);
   return {
     text:
       '🛡 MENU ADMIN\n\n' +
@@ -1201,7 +1213,8 @@ function mainMenu(chatId) {
   };
 }
 
-function aiMenu() {
+async function aiMenu(chatId) {
+  const siteUrl = await siteLink(chatId);
   return {
     text:
       '🤖 MENU AI\n\n' +
@@ -1215,7 +1228,7 @@ function aiMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '💬 Tanya AI', callback_data: 'ai:chat' }, { text: '🖥 Agent Terminal', callback_data: 'ai:agent' }],
-        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+        [{ text: '🌐 Buka bypasszam.web.id', url: siteUrl }],
         [{ text: '⬅️ Menu Utama', callback_data: 'm:home' }],
       ],
     },
@@ -2006,7 +2019,7 @@ async function handleCommand(chatId, text, firstName) {
       'Admin: kirim kode akses lalu pilih panel.';
     const kb = {
       inline_keyboard: [
-        [{ text: '🌐 Buka bypasszam.web.id', url: SITE }],
+        [{ text: '🌐 Buka bypasszam.web.id', url: await siteLink(chatId) }],
         [{ text: '🤖 Tanya AI', callback_data: 'ai:chat' }, { text: '🛡 Menu Admin Bot', callback_data: 'm:home' }],
       ],
     };
@@ -2176,7 +2189,7 @@ async function handleCommand(chatId, text, firstName) {
     if (!(await requireAdmin(chatId))) return;
     const question = args.join(' ').trim();
     if (!question) {
-      const m = aiMenu();
+      const m = await aiMenu(chatId);
       setPending(chatId, 'ai', 'chat', { history: [] });
       await send(chatId, m.text, { reply_markup: m.reply_markup });
       return;
@@ -2797,7 +2810,7 @@ async function handleCallback(cb) {
     if (!(await requireAdmin(chatId))) return answerCb(cb.id, 'Akses admin diperlukan');
     await answerCb(cb.id);
     if (data === 'm:home') {
-      const m = mainMenu(chatId);
+      const m = await mainMenu(chatId);
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
@@ -2822,7 +2835,7 @@ async function handleCallback(cb) {
       return;
     }
     if (data === 'm:ai') {
-      const m = aiMenu();
+      const m = await aiMenu(chatId);
       await edit(chatId, messageId, m.text, { reply_markup: m.reply_markup });
       return;
     }
@@ -3893,7 +3906,7 @@ async function handleUpdate(update) {
       if (ADMIN_PASSWORD && text === ADMIN_PASSWORD) {
         if (msg.message_id) await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
         ADMINS.add(chatId);
-        const menu = mainMenu(chatId);
+        const menu = await mainMenu(chatId);
         await send(chatId, '✅ Terhubung sebagai admin.\n\n' + menu.text, { reply_markup: menu.reply_markup });
         return;
       }
