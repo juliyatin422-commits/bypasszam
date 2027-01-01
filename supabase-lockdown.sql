@@ -1,6 +1,7 @@
 -- ============================================================
 -- LOCKDOWN ADMIN & TUTUP CELAH HACK
 -- Jalankan di Supabase -> SQL Editor. Aman dijalankan berulang.
+-- PENTING: jalankan file ini DULU, lalu jalankan supabase-critical-fix.sql.
 -- ============================================================
 
 -- 1. Tutup celah eskalasi role: user_sync_role bisa dipanggil tanpa login

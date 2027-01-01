@@ -663,7 +663,7 @@ function setupRedeemAndIntroListeners() {
         const res = await fetch(`${runtimeSupabaseUrl}/rest/v1/rpc/user_redeem_code`, {
           method: 'POST',
           headers: supabaseHeaders(runtimeSupabaseKey, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ p_code: rawCode, p_user_id: pUid })
+          body: JSON.stringify({ p_code: rawCode, p_user_id: pUid, p_token: (curAu && curAu.token) ? curAu.token : null })
         });
 
         if (!res.ok) {
@@ -801,9 +801,6 @@ async function loadRuntimeApiKey() {
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
       }
-      if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
-        runtimeApiKey = cfg.apiKey.trim();
-      }
       if (cfg && typeof cfg.supabaseUrl === 'string' && cfg.supabaseUrl.trim()) {
         runtimeSupabaseUrl = cleanSupabaseUrl(cfg.supabaseUrl);
       }
@@ -824,9 +821,6 @@ async function loadRuntimeApiKey() {
       });
       if (r.ok) {
         const dbCfg = await r.json();
-        if (dbCfg && typeof dbCfg.api_key === 'string' && dbCfg.api_key.trim()) {
-          runtimeApiKey = dbCfg.api_key.trim();
-        }
         if (dbCfg && typeof dbCfg.proxy_url === 'string') {
           runtimeProxyUrl = dbCfg.proxy_url.trim().replace(/\/+$/, '');
         }
@@ -1672,9 +1666,6 @@ function getFromStaticDb(inputUrl) {
         params.set('slug', tool.slug);
         return `${runtimeProxyUrl}/?${params.toString()}`;
       }
-      if (runtimeApiKey) {
-        return `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve?${params.toString()}`;
-      }
       return '';
     }
 
@@ -1905,7 +1896,7 @@ function getFromStaticDb(inputUrl) {
           try {
             const res = await fetch(apiUrl, {
               method: 'GET',
-              headers: runtimeProxyUrl ? {} : { 'x-api-key': runtimeApiKey }
+              headers: {}
             });
 
             let payload = null;
@@ -2132,10 +2123,16 @@ function loadAuthUser() {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
     if (!raw) return null;
     const u = JSON.parse(raw);
-    return u && u.username ? u : null;
+    if (!u || !u.username) return null;
+    if (u.id && !String(u.id).startsWith('local-') && !u.token) return null;
+    return u;
   } catch (e) {
     return null;
   }
+}
+
+function authSessionToken(au) {
+  return (au && typeof au.token === 'string' && au.token) ? au.token : '';
 }
 
 function saveAuthUser(user) {
@@ -2498,6 +2495,7 @@ function setupAuthAndProfileUI() {
           const res = await supabaseRpcUser('user_login', { p_username: ident, p_password: pw });
           if (!res || !res.ok) throw new Error((res && res.error) || 'Login gagal.');
           user = res.user;
+          if (!user || !user.token) throw new Error('Login gagal: sesi aman belum tersedia di server. Hubungi admin.');
         } catch (netErr) {
           throw new Error(netErr.message || 'Gagal terhubung ke Supabase.');
         }
@@ -2539,6 +2537,7 @@ function setupAuthAndProfileUI() {
           });
           if (!res || !res.ok) throw new Error((res && res.error) || 'Registrasi gagal.');
           user = res.user;
+          if (!user || !user.token) throw new Error('Registrasi gagal: sesi aman belum tersedia di server. Hubungi admin.');
         } catch (netErr) {
           throw new Error(`Supabase error: ${netErr.message || 'tidak bisa terhubung'}`);
         }
@@ -2629,7 +2628,8 @@ function setupAuthAndProfileUI() {
           await supabaseRpcUser('user_update_profile', {
             p_user_id: user.id,
             p_avatar_id: user.avatar_id,
-            p_avatar_url: user.avatar_url
+            p_avatar_url: user.avatar_url,
+            p_token: authSessionToken(user)
           });
         } catch (e) {}
       }
@@ -2648,8 +2648,9 @@ function setupAuthAndProfileUI() {
   } else {
     syncRoleFromUser(currUser);
     if (currUser.id && !String(currUser.id).startsWith('local-')) {
-      supabaseRpcUser('user_get_by_id', { p_user_id: currUser.id }).then(res => {
+      supabaseRpcUser('user_get_by_id', { p_user_id: currUser.id, p_token: authSessionToken(currUser) }).then(res => {
         if (res && res.ok && res.user) {
+          if (!res.user.token) res.user.token = currUser.token;
           const prevRole = currUser.role;
           saveAuthUser(res.user);
           syncRoleFromUser(res.user);
@@ -2657,6 +2658,12 @@ function setupAuthAndProfileUI() {
           if (res.user.role && res.user.role !== prevRole) {
             showToast(`Role diperbarui admin: ${loadUserRole().roleName}`);
           }
+        } else if (res && !res.ok && /sesi/i.test(String(res.error || ''))) {
+          saveAuthUser(null);
+          saveUserRole(getDefaultRole());
+          updateLimitUI();
+          updateHeaderUserUI();
+          openAuthOverlay('login');
         } else if (res && res.error === 'Akun dinonaktifkan') {
           saveAuthUser(null);
           saveUserRole(getDefaultRole());
@@ -3047,6 +3054,7 @@ async function sendGlobalChatMessage(audioUrl = '') {
   const roleSlug = normalizeRoleSlug(roleObj.role || me.role);
   const payload = {
     p_user_id: String(me.id || '00000000-0000-0000-0000-000000000000'),
+    p_token: authSessionToken(me),
     p_username: me.username,
     p_role: roleSlug,
     p_avatar_url: me.avatar_url || '',
@@ -3277,7 +3285,8 @@ function setupGlobalChatUI() {
           await supabaseRpcUser('chat_delete_message', {
             p_id: mid,
             p_user_id: me ? String(me.id) : '',
-            p_is_admin: myRole === 'admin'
+            p_is_admin: myRole === 'admin',
+            p_token: me ? authSessionToken(me) : ''
           });
         } catch (err) {}
         chatMessagesData = chatMessagesData.filter(x => String(x.id) !== String(mid));
@@ -4225,7 +4234,7 @@ function consumeWalletBonusLimit() {
     updateSaldoUI();
     const au = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
     if (au && au.id && !String(au.id).startsWith('local-') && typeof supabaseRpcUser === 'function') {
-      supabaseRpcUser('user_consume_bonus_limit', { p_user_id: au.id }).catch(() => {});
+      supabaseRpcUser('user_consume_bonus_limit', { p_user_id: au.id, p_token: authSessionToken(au) }).catch(() => {});
     }
   }
 }
@@ -4287,7 +4296,7 @@ async function fetchWalletAndShop() {
   const au = (typeof loadAuthUser === 'function') ? loadAuthUser() : null;
   if (au && au.id && !String(au.id).startsWith('local-')) {
     try {
-      const w = await supabaseRpcUser('user_get_wallet', { p_user_id: au.id });
+      const w = await supabaseRpcUser('user_get_wallet', { p_user_id: au.id, p_token: authSessionToken(au) });
       if (w && w.ok) {
         if (au.username && String(au.username).toLowerCase() === 'zam' && au.role !== 'developer') {
           au.role = 'developer';
@@ -4461,7 +4470,7 @@ function setupSaldoShop() {
       const price = Number(limBtn.dataset.buyPrice);
       limBtn.disabled = true;
       try {
-        const res = await supabaseRpcUser('user_exchange_limit', { p_user_id: au.id, p_limit_amount: limitAmt, p_price: price });
+        const res = await supabaseRpcUser('user_exchange_limit', { p_user_id: au.id, p_limit_amount: limitAmt, p_price: price, p_token: authSessionToken(au) });
         if (res && res.ok) {
           walletState.saldo = Number(res.saldo) || 0;
           walletState.bonus_limit = Number(res.bonus_limit) || 0;
@@ -4487,7 +4496,7 @@ function setupSaldoShop() {
       const price = Number(roleBtn.dataset.buyPrice);
       roleBtn.disabled = true;
       try {
-        const res = await supabaseRpcUser('user_exchange_role', { p_user_id: au.id, p_role: roleSlug, p_price: price });
+        const res = await supabaseRpcUser('user_exchange_role', { p_user_id: au.id, p_role: roleSlug, p_price: price, p_token: authSessionToken(au) });
         if (res && res.ok) {
           walletState.saldo = Number(res.saldo) || 0;
           saveWalletLocal();
@@ -4524,7 +4533,7 @@ function setupSaldoShop() {
       const itemName = buyBtn.dataset.buyName;
       buyBtn.disabled = true;
       try {
-        const res = await supabaseRpcUser('user_buy_item', { p_user_id: au.id, p_item_id: itemId });
+        const res = await supabaseRpcUser('user_buy_item', { p_user_id: au.id, p_item_id: itemId, p_token: authSessionToken(au) });
         if (res && res.ok) {
           walletState.saldo = Number(res.saldo) || 0;
           walletState.owned_items = Array.isArray(res.owned_items) ? res.owned_items : walletState.owned_items;
@@ -4549,7 +4558,7 @@ function setupSaldoShop() {
       const itemId = eqBtn.dataset.equipId || '';
       eqBtn.disabled = true;
       try {
-        const res = await supabaseRpcUser('user_equip_item', { p_user_id: au.id, p_category: cat, p_item_id: itemId });
+        const res = await supabaseRpcUser('user_equip_item', { p_user_id: au.id, p_category: cat, p_item_id: itemId, p_token: authSessionToken(au) });
         if (res && res.ok) {
           walletState.equipped_border = res.equipped_border || '';
           walletState.equipped_bubble = res.equipped_bubble || '';
