@@ -1,5 +1,16 @@
-revoke all on function public.user_sync_role(uuid, text) from public, anon, authenticated;
-drop function if exists public.user_sync_role(uuid, text);
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'user_sync_role'
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', r.sig);
+    execute format('drop function %s', r.sig);
+  end loop;
+end $$;
 
 create or replace function public.user_exchange_role(p_user_id uuid, p_role text, p_price integer default null)
 returns jsonb
