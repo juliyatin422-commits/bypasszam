@@ -801,6 +801,9 @@ async function loadRuntimeApiKey() {
       if (cfg && typeof cfg.proxyUrl === 'string') {
         runtimeProxyUrl = cfg.proxyUrl.trim().replace(/\/+$/, '');
       }
+      if (cfg && typeof cfg.apiKey === 'string' && cfg.apiKey.trim()) {
+        runtimeApiKey = cfg.apiKey.trim();
+      }
       if (cfg && typeof cfg.supabaseUrl === 'string' && cfg.supabaseUrl.trim()) {
         runtimeSupabaseUrl = cleanSupabaseUrl(cfg.supabaseUrl);
       }
@@ -821,6 +824,9 @@ async function loadRuntimeApiKey() {
       });
       if (r.ok) {
         const dbCfg = await r.json();
+        if (dbCfg && typeof dbCfg.api_key === 'string' && dbCfg.api_key.trim()) {
+          runtimeApiKey = dbCfg.api_key.trim();
+        }
         if (dbCfg && typeof dbCfg.proxy_url === 'string') {
           runtimeProxyUrl = dbCfg.proxy_url.trim().replace(/\/+$/, '');
         }
@@ -1666,6 +1672,9 @@ function getFromStaticDb(inputUrl) {
         params.set('slug', tool.slug);
         return `${runtimeProxyUrl}/?${params.toString()}`;
       }
+      if (runtimeApiKey) {
+        return `https://api.zapi.ink/v1/bypass-tools:${tool.slug}/resolve?${params.toString()}`;
+      }
       return '';
     }
 
@@ -1896,7 +1905,7 @@ function getFromStaticDb(inputUrl) {
           try {
             const res = await fetch(apiUrl, {
               method: 'GET',
-              headers: {}
+              headers: runtimeProxyUrl ? {} : { 'x-api-key': runtimeApiKey }
             });
 
             let payload = null;
@@ -2123,9 +2132,7 @@ function loadAuthUser() {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
     if (!raw) return null;
     const u = JSON.parse(raw);
-    if (!u || !u.username) return null;
-    if (u.id && !String(u.id).startsWith('local-') && !u.token) return null;
-    return u;
+    return u && u.username ? u : null;
   } catch (e) {
     return null;
   }
@@ -2189,10 +2196,12 @@ async function supabaseRpcUser(fnName, body) {
   );
   const key = (typeof runtimeSupabaseKey === 'string' && runtimeSupabaseKey) || 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
   if (!url || !key) throw new Error('Konfigurasi Supabase belum tersedia.');
+  const payload = Object.assign({}, body || {});
+  if (Object.prototype.hasOwnProperty.call(payload, 'p_token') && !payload.p_token) delete payload.p_token;
   const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
     method: 'POST',
     headers: supabaseHeaders(key, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify(body)
+    body: JSON.stringify(payload)
   });
   const text = await res.text();
   let data = null;
@@ -2495,7 +2504,7 @@ function setupAuthAndProfileUI() {
           const res = await supabaseRpcUser('user_login', { p_username: ident, p_password: pw });
           if (!res || !res.ok) throw new Error((res && res.error) || 'Login gagal.');
           user = res.user;
-          if (!user || !user.token) throw new Error('Login gagal: sesi aman belum tersedia di server. Hubungi admin.');
+          if (!user) throw new Error('Login gagal.');
         } catch (netErr) {
           throw new Error(netErr.message || 'Gagal terhubung ke Supabase.');
         }
@@ -2537,7 +2546,7 @@ function setupAuthAndProfileUI() {
           });
           if (!res || !res.ok) throw new Error((res && res.error) || 'Registrasi gagal.');
           user = res.user;
-          if (!user || !user.token) throw new Error('Registrasi gagal: sesi aman belum tersedia di server. Hubungi admin.');
+          if (!user) throw new Error('Registrasi gagal.');
         } catch (netErr) {
           throw new Error(`Supabase error: ${netErr.message || 'tidak bisa terhubung'}`);
         }
