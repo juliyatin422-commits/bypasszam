@@ -3196,6 +3196,7 @@ async function sendGlobalChatMessage(audioUrl = '') {
   const sendBtn = document.getElementById('chatSendBtn');
   if (sendBtn) sendBtn.disabled = true;
 
+  let failed = false;
   try {
     const res = await supabaseRpcUser('chat_send_message', payload);
     if (res && res.ok && res.row) {
@@ -3203,32 +3204,17 @@ async function sendGlobalChatMessage(audioUrl = '') {
       if (res.row.created_at) chatLastCreatedAt = res.row.created_at;
       if (res.row.created_at && Date.now() - chatLastFullSync > 60000) chatLastFullSync = Date.now();
     } else {
+      failed = true;
       if (typeof showToast === 'function') showToast((res && res.error) || 'Gagal kirim pesan. Coba lagi.');
-      await fetchGlobalChat(true);
     }
   } catch (e) {
+    failed = true;
     if (typeof showToast === 'function') showToast('Gagal kirim pesan. Coba lagi.');
-    const localRow = {
-      id: `l-${Date.now()}`,
-      user_id: me.id,
-      username: me.username,
-      role: roleSlug,
-      avatar_url: me.avatar_url || '',
-      message: text,
-      image_url: chatPendingImage || '',
-      audio_url: audioUrl || '',
-      reply_sender: chatReplyTarget ? chatReplyTarget.user : '',
-      reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : '',
-      created_at: new Date().toISOString()
-    };
-    const list = loadLocalChat();
-    list.push(localRow);
-    saveLocalChat(list);
-    chatMessagesData = list;
   } finally {
     if (sendBtn) sendBtn.disabled = false;
   }
 
+  if (failed) return;
   if (input) input.value = '';
   clearChatReply();
   clearChatImage();
