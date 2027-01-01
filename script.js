@@ -3064,7 +3064,7 @@ async function fetchGlobalChat(scrollToBottom = false) {
     let changed = false;
     let loaded = false;
     if (wantIncremental) {
-      const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 80, p_after: chatLastCreatedAt });
+      const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 60, p_after: chatLastCreatedAt });
       if (res && Array.isArray(res.messages)) {
         if (res.refs) chatRefsMap = Object.assign({}, res.refs, chatRefsMap);
         const seen = new Set(chatMessagesData.map(x => String(x.id)));
@@ -3081,7 +3081,7 @@ async function fetchGlobalChat(scrollToBottom = false) {
         if (!scrollToBottom && hasData && (now - chatLastFullSync < 12000)) {
           return;
         }
-        const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
+        const res = await supabaseRpcUser('chat_list_messages', { p_limit: 60 });
         if (Array.isArray(res)) {
           chatMessagesData = res;
           chatLastFullSync = now;
@@ -3090,7 +3090,7 @@ async function fetchGlobalChat(scrollToBottom = false) {
         }
       } else {
         try {
-          const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 80 });
+          const res = await supabaseRpcUser('chat_list_messages_v2', { p_limit: 60 });
           if (res && Array.isArray(res.messages)) {
             chatV2Supported = true;
             chatRefsMap = res.refs || {};
@@ -3103,7 +3103,7 @@ async function fetchGlobalChat(scrollToBottom = false) {
           const msg = String((e && e.message) || '');
           if (/could not find|does not exist|PGRST202|chat_list_messages_v2/i.test(msg)) {
             chatV2Supported = false;
-            const res = await supabaseRpcUser('chat_list_messages', { p_limit: 80 });
+            const res = await supabaseRpcUser('chat_list_messages', { p_limit: 60 });
             if (Array.isArray(res)) {
               chatMessagesData = res;
               chatLastFullSync = now;
@@ -3142,7 +3142,7 @@ function startChatPolling() {
   chatPollTimer = setInterval(() => {
     const st = window.appState || {};
     if (st.view === 'chat') fetchGlobalChat(false);
-  }, 4000);
+  }, 2000);
 }
 
 function stopChatPolling() {
