@@ -216,6 +216,16 @@
         if (u && u.username) return String(u.username);
       }
     } catch (e) {}
+    try {
+      var parts = String(document.cookie || '').split(';');
+      for (var j = 0; j < parts.length; j++) {
+        var item = parts[j].trim();
+        if (item.indexOf('bypasszamz_auth_v1=') === 0) {
+          var c = JSON.parse(decodeURIComponent(item.slice('bypasszamz_auth_v1='.length)));
+          if (c && c.username) return String(c.username);
+        }
+      }
+    } catch (e3) {}
     return '';
   }
 

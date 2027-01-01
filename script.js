@@ -2153,23 +2153,39 @@ function writeAuthCookie(user) {
 }
 
 function loadAuthUser() {
+  let local = null;
+  let cookie = null;
   try {
     const raw = localStorage.getItem(AUTH_SESSION_KEY);
     if (raw) {
       const u = JSON.parse(raw);
-      if (u && u.username) return u;
+      if (u && u.username) local = u;
     }
   } catch (e) {}
   try {
     const rawCookie = readAuthCookie();
-    if (!rawCookie) return null;
-    const u = JSON.parse(rawCookie);
-    if (!u || !u.username) return null;
-    try { localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(u)); } catch (e2) {}
-    return u;
-  } catch (e) {
-    return null;
+    if (rawCookie) {
+      const c = JSON.parse(rawCookie);
+      if (c && c.username) cookie = c;
+    }
+  } catch (e) {}
+  if (local && cookie) {
+    if (cookie.token && cookie.token !== local.token) {
+      local = Object.assign({}, local, {
+        id: cookie.id || local.id,
+        username: cookie.username || local.username,
+        token: cookie.token
+      });
+      try { localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(local)); } catch (e2) {}
+    }
+    return local;
   }
+  if (local) return local;
+  if (cookie) {
+    try { localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(cookie)); } catch (e2) {}
+    return cookie;
+  }
+  return null;
 }
 
 function authSessionToken(au) {
@@ -2711,6 +2727,7 @@ function setupAuthAndProfileUI() {
           updateLimitUI();
           updateHeaderUserUI();
           openAuthOverlay('login');
+          try { showAuthFeedback('Sesi berakhir. Silakan masuk lagi.'); } catch (e) {}
         } else if (res && res.error === 'Akun dinonaktifkan') {
           saveAuthUser(null);
           saveUserRole(getDefaultRole());

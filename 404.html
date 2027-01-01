@@ -42,10 +42,22 @@
       function getUsername() {
         try {
           var raw = localStorage.getItem('bypasszamz_auth_user_v1');
-          if (!raw) return '';
-          var u = JSON.parse(raw);
-          return u && u.username ? String(u.username) : '';
-        } catch (e) { return ''; }
+          if (raw) {
+            var u = JSON.parse(raw);
+            if (u && u.username) return String(u.username);
+          }
+        } catch (e) {}
+        try {
+          var parts = String(document.cookie || '').split(';');
+          for (var i = 0; i < parts.length; i++) {
+            var item = parts[i].trim();
+            if (item.indexOf('bypasszamz_auth_v1=') === 0) {
+              var c = JSON.parse(decodeURIComponent(item.slice('bypasszamz_auth_v1='.length)));
+              return c && c.username ? String(c.username) : '';
+            }
+          }
+        } catch (e2) {}
+        return '';
       }
       getIp().then(function (ip) {
         return rpc('public_report_admin_probe', { p_ip: ip || 'unknown', p_username: getUsername() });
