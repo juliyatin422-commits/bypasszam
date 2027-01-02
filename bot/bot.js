@@ -1304,8 +1304,8 @@ function userMenu() {
     reply_markup: {
       inline_keyboard: [
         [{ text: '📋 Daftar User', callback_data: 'u:list' }, { text: '🔍 Cari User', callback_data: 'u:find' }],
-        [{ text: '💰 Cek Saldo', callback_data: 'u:saldo' }, { text: '💎 Jadikan Developer', callback_data: 'u:dev' }],
-        [{ text: '➕ Buat Akun', callback_data: 'u:new' }],
+        [{ text: '💰 Cek Saldo', callback_data: 'u:saldo' }, { text: '🏆 Top 30 Saldo', callback_data: 'u:saldo_top' }],
+        [{ text: '💎 Jadikan Developer', callback_data: 'u:dev' }, { text: '➕ Buat Akun', callback_data: 'u:new' }],
         [{ text: '👑 Ubah Role', callback_data: 'u:role' }, { text: '⏯ Aktif/Nonaktif', callback_data: 'u:toggle' }],
         [{ text: '🗑 Hapus User', callback_data: 'u:del' }],
         [{ text: '🚫 Ban User', callback_data: 'b:menu' }],
@@ -2581,7 +2581,7 @@ async function handleCommand(chatId, text, firstName) {
   if (cmd === '/saldo' || cmd === '/ceksaldo' || cmd === '/wallet') {
     const target = (args[0] || '').trim().replace(/^@/, '');
     if (!target) {
-      await send(chatId, await renderSaldoList(20));
+      await send(chatId, await renderSaldoList(30));
       return;
     }
     await send(chatId, await renderUserSaldo(target));
@@ -3177,6 +3177,10 @@ async function handleCallback(cb) {
     if (data === 'u:saldo') {
       setPending(chatId, 'user_saldo', 'username', {});
       await send(chatId, '💰 CEK SALDO USER\n\nKirim username user:');
+      return;
+    }
+    if (data === 'u:saldo_top') {
+      await send(chatId, await renderSaldoList(30));
       return;
     }
     if (data === 'u:dev') {
