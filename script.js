@@ -73,6 +73,7 @@ function refreshBorderOverlays(url, fit) {
       applyBorderFitToImg(img, fit);
     }
   });
+  if (typeof updateProfileAvatarSpacing === 'function') updateProfileAvatarSpacing();
 }
 function measureBorderFit(url) {
   const key = borderFitKey(url);
@@ -138,6 +139,33 @@ function fitBorderOverlay(img) {
 function fitBorderOverlaysIn(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
   root.querySelectorAll('img.bz-frame-overlay').forEach(fitBorderOverlay);
+}
+
+// Beri ruang di kartu profil agar bingkai border besar tidak menimpa nama & role
+function updateProfileAvatarSpacing() {
+  const wrap = document.getElementById('pmAvatarWrap');
+  if (!wrap) return;
+  wrap.style.removeProperty('margin-top');
+  wrap.style.removeProperty('margin-bottom');
+  const size = wrap.getBoundingClientRect().width || 80;
+  const overlay = wrap.querySelector(':scope > img.bz-frame-overlay');
+  if (overlay) {
+    const fit = parseFloat(overlay.style.getPropertyValue('--bz-img-fit')) || 1.65;
+    let scale = 100;
+    try {
+      const s = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bz-frame-scale'));
+      if (isFinite(s) && s > 0) scale = s;
+    } catch (e) {}
+    const px = Math.ceil(Math.max(0, ((fit * scale / 100) - 1) * size / 2) + 10) + 'px';
+    wrap.style.marginTop = px;
+    wrap.style.marginBottom = px;
+    return;
+  }
+  const hasFrame = wrap.classList.contains('bz-frame') || !!(wrap.dataset.bzBorderClasses && wrap.dataset.bzBorderClasses.trim());
+  if (hasFrame) {
+    wrap.style.marginTop = '30px';
+    wrap.style.marginBottom = '30px';
+  }
 }
 
 
@@ -2371,6 +2399,7 @@ function updateAvatarBorders() {
   applyAvatarBorder('pmAvatarWrap', 'pmAvatarImg', 'pmAvatarFallback');
   applyAvatarBorder('avatarPreviewWrap', 'avatarPreviewImg', 'avatarPreviewFallback');
   fitBorderOverlaysIn(document);
+  if (typeof updateProfileAvatarSpacing === 'function') updateProfileAvatarSpacing();
 }
 
 function updateHeaderUserUI() {
