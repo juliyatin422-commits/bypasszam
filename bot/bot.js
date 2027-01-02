@@ -42,6 +42,7 @@ let botAccessLastTry = 0;
 let botAccessWarned = false;
 const PENDING = new Map();           // chat id -> wizard state
 const AGENT_MODE = new Map();        // chat id -> true = semua pesan ke agent
+const PENDING_FILE = path.join(BOT_DIR, '.pending.json');
 
 // ---------------------------------------------------------------------------
 // Telegram helpers
@@ -1424,12 +1425,33 @@ function durationKeyboard() {
 // Wizard flows
 // ---------------------------------------------------------------------------
 
+function savePending() {
+  try {
+    fs.writeFileSync(PENDING_FILE, JSON.stringify([...PENDING.entries()]));
+  } catch (e) {}
+}
+
+function loadPending() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8'));
+    if (!Array.isArray(arr)) return;
+    for (const pair of arr) {
+      const k = pair && pair[0];
+      const v = pair && pair[1];
+      if (!v || !v.kind) continue;
+      PENDING.set(typeof k === 'string' && /^-?\d+$/.test(k) ? Number(k) : k, v);
+    }
+  } catch (e) {}
+}
+
 function setPending(chatId, kind, step, data = {}) {
   PENDING.set(chatId, { kind, step, data });
+  savePending();
 }
 
 function clearPending(chatId) {
   PENDING.delete(chatId);
+  savePending();
 }
 
 async function startCreateCode(chatId, presetCode = '') {
@@ -2161,6 +2183,7 @@ async function handleCommand(chatId, text, firstName) {
         '/saldo [username] — lihat saldo user dan asal saldonya\n' +
         '/developer <username> — jadikan role developer\n' +
         '/gift — kirim duit, role, border, atau item toko ke @user\n' +
+        '/gift <username> <saldo|role|border|bubble> <nilai> — kirim langsung\n' +
         '/buatakun <username> <password> [role]\n' +
         '/setrole <username> <role>\n' +
         '/centang <username> — beri centang biru\n' +
@@ -2556,6 +2579,62 @@ async function handleCommand(chatId, text, firstName) {
   }
   if (cmd === '/gift' || cmd === '/hadiah') {
     if (!(await requireAdmin(chatId))) return;
+    if (args.length >= 2) {
+      const target = args[0].replace(/^@+/, '');
+      const kindArg = args[1].toLowerCase();
+      const kind = kindArg === 'duit' || kindArg === 'uang' ? 'saldo' : kindArg;
+      const value = args.slice(2).join(' ').trim();
+      if (!['saldo', 'role', 'border', 'bubble', 'lainnya'].includes(kind)) {
+        await send(chatId, '❌ Jenis gift tidak dikenal. Pakai: saldo, role, border, bubble, lainnya.\nContoh: /gift @budi saldo 10000');
+        return;
+      }
+      const user = await findUser(target);
+      if (!user) {
+        await send(chatId, `❌ User "${target}" tidak ditemukan.`);
+        return;
+      }
+      try {
+        let outValue = value;
+        if (kind === 'role') {
+          const roles = await getRoles();
+          const role = roles.find((r) => String(r.slug || '').toLowerCase() === value.toLowerCase() || String(r.name || '').toLowerCase() === value.toLowerCase());
+          if (!role) {
+            await send(chatId, `❌ Role "${value}" tidak ditemukan. Pilihan: ${roles.map((r) => r.slug).join(', ')}`);
+            return;
+          }
+          outValue = role.slug;
+        }
+        if (kind === 'border' || kind === 'bubble' || kind === 'lainnya') {
+          const items = (await shopListItems()).filter((it) => it.category === kind);
+          const item = items.find((it) => String(it.id) === value) || items.find((it) => String(it.name || '').toLowerCase() === value.toLowerCase()) || items.find((it) => String(it.name || '').toLowerCase().includes(value.toLowerCase()));
+          if (!item) {
+            await send(chatId, `❌ Item ${kind} "${value}" tidak ditemukan.${items.length ? `\nPilihan: ${items.map((it) => it.name).join(', ')}` : ''}`);
+            return;
+          }
+          outValue = String(item.id);
+        }
+        if (kind === 'saldo' && !value) {
+          await send(chatId, '❌ Nominal saldo kosong. Contoh: /gift @budi saldo 10000');
+          return;
+        }
+        console.log(`gift ${kind} dari ${chatId} ke @${user.username}`);
+        const res = await sbAdminRpc('admin_gift', {
+          p_username: user.username,
+          p_kind: kind,
+          p_value: outValue,
+        });
+        if (kind === 'saldo') {
+          await send(chatId, `✅ Duit ${fmtRupiah(res?.amount ?? value)} terkirim ke @${user.username}.\nSaldo sekarang: ${fmtRupiah(res?.saldo ?? 0)}`);
+        } else if (kind === 'role') {
+          await send(chatId, `✅ Role ${roleLabel(await getRoles().catch(() => []), outValue)} terkirim ke @${user.username}.`);
+        } else {
+          await send(chatId, `✅ Item ${res?.item || 'toko'} terkirim ke @${user.username}.`);
+        }
+      } catch (e) {
+        await send(chatId, giftFeatureError(e));
+      }
+      return;
+    }
     const m = giftMenu();
     await send(chatId, m.text, { reply_markup: m.reply_markup });
     return;
@@ -4051,7 +4130,7 @@ async function handleUpdate(update) {
         if ((head === '/setpanel' || head === '/setvps') && msg.message_id) {
           await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).catch(() => {});
         }
-        PENDING.delete(chatId);
+        clearPending(chatId);
         console.log(`perintah ${head} dari ${chatId}`);
         await handleCommand(chatId, text, msg.from?.first_name || '');
         return;
@@ -4097,7 +4176,9 @@ async function handleUpdate(update) {
         await runAgent(chatId, text);
         return;
       }
-      // Pesan biasa tanpa sesi aktif: diamkan, jangan kirim teks bantuan berulang.
+      if (isBotAdmin(chatId)) {
+        await send(chatId, 'Sesi sudah berakhir. Ketik /gift untuk mulai lagi.');
+      }
     } catch (e) {
       console.error('perintah gagal:', e.message);
       await send(chatId, `⚠️ Gagal: ${e.message}`);
@@ -4178,6 +4259,7 @@ async function main() {
   hostCfgLoad();
   if (!fs.existsSync(HOST_CONFIG_FILE)) hostCfgSave();
 
+  loadPending();
   let offset = 0;
   while (true) {
     try {
