@@ -1,0 +1,17 @@
+{
+  "name": "telegram-wa-sender",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plugin Telegram ke WhatsApp: tautkan nomor pakai kode pairing, kirim pesan WA dari Telegram",
+  "main": "index.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.3.1"
+  }
+}

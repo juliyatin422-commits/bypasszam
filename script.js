@@ -3037,10 +3037,13 @@ function renderChatMessages() {
     const dynBubbleCls = (!isStickerMsg && !imgBubbleUrl && isFullCssBlock(m.bubble_code)) ? ensureShopCssInjected(m.bubble_code) : '';
     const cBorder = (!pSlug && !imgBorderUrl && !dynBorderCls && m.border_code && !String(m.border_code).trim().toLowerCase().startsWith('img:')) ? sanitizeCssCode(m.border_code) : '';
     const cBubble = (!isStickerMsg && !imgBubbleUrl && !dynBubbleCls && m.bubble_code && !String(m.bubble_code).trim().toLowerCase().startsWith('img:')) ? sanitizeCssCode(m.bubble_code) : '';
-    const imgBadgeUrl = m.badge_text ? getBorderImgUrl(m.badge_text) : '';
+    const badgeRaw = String(m.badge_text || '').trim();
+    const badgeFakeRole = /(developer|admin|owner|moderator|moder|staff|founder|official|pemilik|zam)/i.test(badgeRaw);
+    const badgeText = badgeFakeRole ? '' : badgeRaw;
+    const imgBadgeUrl = badgeText ? getBorderImgUrl(badgeText) : '';
     const cBadge = imgBadgeUrl
       ? `<img src="${escapeChatHtml(imgBadgeUrl)}" alt="" class="custom-badge-img" />`
-      : (m.badge_text ? `<span class="custom-badge-pill">${escapeChatHtml(String(m.badge_text).slice(0, 24))}</span>` : '');
+      : (badgeText ? `<span class="custom-badge-pill">${escapeChatHtml(String(badgeText).slice(0, 24))}</span>` : '');
     const avWrapCls = imgBorderUrl
       ? 'role-avatar-wrap bz-img-frame'
       : (dynBorderCls ? `role-avatar-wrap ${escapeChatHtml(dynBorderCls)}` : (pSlug ? `role-avatar-wrap bz-frame bz-frame-${pSlug}` : `role-avatar-wrap role-ring-${rSlug}`));
@@ -3219,7 +3222,7 @@ async function sendGlobalChatMessage(audioUrl = '') {
     p_reply_snippet: chatReplyTarget ? chatReplyTarget.snippet : '',
     p_border_code: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('border') : '',
     p_bubble_code: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('bubble') : '',
-    p_badge_text: (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('lainnya') : ''
+    p_badge_text: (() => { const b = (typeof getEquippedShopCode === 'function') ? getEquippedShopCode('lainnya') : ''; return /(developer|admin|owner|moderator|moder|staff|founder|official|pemilik|zam)/i.test(String(b || '')) ? '' : b; })()
   };
 
   const sendBtn = document.getElementById('chatSendBtn');

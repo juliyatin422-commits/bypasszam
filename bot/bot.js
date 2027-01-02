@@ -1375,6 +1375,18 @@ async function shopListItems() {
   return Array.isArray(data) ? data : [];
 }
 
+async function shopWriteRpc(name, body = {}) {
+  try {
+    return await sbAdminRpc(name, body);
+  } catch (e) {
+    const m = String(e?.message || e || '');
+    if (/could not find|does not exist|schema cache|PGRST202|function .* not found|p_password/i.test(m)) {
+      return await sbRpc(name, body);
+    }
+    throw e;
+  }
+}
+
 async function shopMenu() {
   const items = await shopListItems();
   const catLabel = (c) => (c === 'bubble' ? 'Bubble Chat' : c === 'lainnya' ? 'Lainnya' : 'Border PP');
@@ -1954,7 +1966,7 @@ async function advanceWizard(chatId, st, text) {
       clearPending(chatId);
       let res;
       try {
-        res = await sbRpc('shop_add_item', data);
+        res = await shopWriteRpc('shop_add_item', data);
       } catch (e) {
         await send(chatId, `❌ Gagal menambah item: ${e.message}`);
         return;
@@ -3266,7 +3278,7 @@ async function handleCallback(cb) {
     if (data.startsWith('z:shopdel:')) {
       const id = data.slice('z:shopdel:'.length);
       try {
-        await sbRpc('shop_delete_item', { p_id: id });
+        await shopWriteRpc('shop_delete_item', { p_id: id });
       } catch (e) {
         await send(chatId, `⚠️ Gagal hapus item: ${e.message}`);
         return;
