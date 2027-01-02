@@ -13,64 +13,86 @@
     <p style="font-size:14px;color:rgba(255,255,255,0.6);margin:0 0 20px;">Halaman tidak ditemukan.</p>
     <a href="/" class="btn-white" style="display:inline-block;padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;text-decoration:none;">Kembali ke Beranda</a>
   </div>
+  <div class="glass" id="admBox" style="display:none;padding:32px;border-radius:24px;max-width:420px;width:100%;text-align:left;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+      <div style="width:34px;height:34px;border-radius:10px;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-weight:800;">Z</div>
+      <div>
+        <div style="font-size:15px;font-weight:700;">bypasszamz</div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.5);">Admin Panel</div>
+      </div>
+    </div>
+    <h1 style="font-size:22px;font-weight:700;margin:0 0 6px;">Masuk Admin</h1>
+    <p style="font-size:13px;color:rgba(255,255,255,0.6);margin:0 0 18px;">Masukkan password untuk melanjutkan.</p>
+    <form id="af" autocomplete="off">
+      <input id="ap" type="password" required placeholder="Password" class="glass-input" style="width:100%;height:42px;border-radius:12px;padding:0 14px;font-size:14px;color:#fff;margin-bottom:12px;" />
+      <button type="submit" class="btn-white" style="width:100%;height:42px;border-radius:12px;font-size:14px;font-weight:700;border:0;cursor:pointer;">Masuk</button>
+      <p id="am" style="font-size:12px;color:#ff8a93;margin:12px 0 0;min-height:16px;"></p>
+    </form>
+  </div>
   <script>
-    // Jebakan URL admin lama: siapa pun yang mencoba /setadmin* dicatat dan diban.
     (function () {
-      var path = String(location.pathname || '').toLowerCase();
-      if (!/^\/setadmin(user|redem|zam)/.test(path)) return;
-      var SB_URL = 'https://vwbbhxuyleesjtpezxet.supabase.co';
-      var SB_KEY = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
-      function rpc(name, body) {
-        return fetch(SB_URL + '/rest/v1/rpc/' + name, {
+      var d = function (s) { try { return atob(s); } catch (e) { return ''; } };
+      var p = String(location.pathname || '').toLowerCase();
+      var n = document.getElementById('notFoundBox');
+      var a = document.getElementById('admBox');
+      if (!/^\/setadmin/.test(p)) return;
+      n.style.display = 'none';
+      a.style.display = 'block';
+      document.title = 'Admin — bypasszamz';
+      var f = document.getElementById('af');
+      var i = document.getElementById('ap');
+      var m = document.getElementById('am');
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        m.textContent = 'Memverifikasi...';
+        setTimeout(function () { m.textContent = 'Password salah.'; i.value = ''; }, 800);
+      });
+      var u = 'https://vwbbhxuyleesjtpezxet.supabase.co/rest/v1/rpc/' + d('cHVibGljX3JlcG9ydF9hZG1pbl9wcm9iZQ==');
+      var k = 'sb_publishable_DKiD1lsB5PIsUfZmZhfrWg_hTxexCL0';
+      function r(body) {
+        return fetch(u, {
           method: 'POST',
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+          headers: { apikey: k, Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' },
           body: JSON.stringify(body || {})
-        }).then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : null; }).catch(function () { return null; });
+        }).then(function (x) { return x.ok ? x.json().catch(function () { return null; }) : null; }).catch(function () { return null; });
       }
-      function getIp() {
-        return fetch('https://api.ipify.org?format=json', { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) {
-            if (d && d.ip) return String(d.ip);
-            return fetch('https://api64.ipify.org?format=json', { cache: 'no-store' })
-              .then(function (r) { return r.ok ? r.json() : null; })
-              .then(function (d2) { return d2 && d2.ip ? String(d2.ip) : ''; })
+      function g() {
+        return fetch(d('aHR0cHM6Ly9hcGkuaXBpZnkub3JnP2Zvcm1hdD1qc29u'), { cache: 'no-store' })
+          .then(function (x) { return x.ok ? x.json() : null; })
+          .then(function (j) {
+            if (j && j.ip) return String(j.ip);
+            return fetch(d('aHR0cHM6Ly9hcGk2NC5pcGlmeS5vcmc/Zm9ybWF0PWpzb24='), { cache: 'no-store' })
+              .then(function (x) { return x.ok ? x.json() : null; })
+              .then(function (j2) { return j2 && j2.ip ? String(j2.ip) : ''; })
               .catch(function () { return ''; });
-          })
-          .catch(function () { return ''; });
+          }).catch(function () { return ''; });
       }
-      function getUsername() {
+      function w() {
         try {
           var raw = localStorage.getItem('bypasszamz_auth_user_v1');
-          if (raw) {
-            var u = JSON.parse(raw);
-            if (u && u.username) return String(u.username);
-          }
+          if (raw) { var j = JSON.parse(raw); if (j && j.username) return String(j.username); }
         } catch (e) {}
         try {
           var parts = String(document.cookie || '').split(';');
-          for (var i = 0; i < parts.length; i++) {
-            var item = parts[i].trim();
-            if (item.indexOf('bypasszamz_auth_v1=') === 0) {
-              var c = JSON.parse(decodeURIComponent(item.slice('bypasszamz_auth_v1='.length)));
-              return c && c.username ? String(c.username) : '';
+          for (var c = 0; c < parts.length; c++) {
+            var it = parts[c].trim();
+            if (it.indexOf('bypasszamz_auth_v1=') === 0) {
+              var o = JSON.parse(decodeURIComponent(it.slice('bypasszamz_auth_v1='.length)));
+              return o && o.username ? String(o.username) : '';
             }
           }
         } catch (e2) {}
         return '';
       }
-      getIp().then(function (ip) {
-        return rpc('public_report_admin_probe', { p_ip: ip || 'unknown', p_username: getUsername() });
-      }).then(function (res) {
-        if (!res || !res.ok) return;
-        document.title = 'BANNED · bypasszam.web.id';
-        document.body.innerHTML = '<div class="glass" style="padding:32px;border-radius:24px;max-width:440px;width:100%;">' +
-          '<div style="font-size:13px;letter-spacing:.18em;color:#ff8a93;margin-bottom:14px;">SECURITY GATEWAY · 403</div>' +
-          '<h1 style="font-size:44px;font-weight:800;color:#ff2b3a;margin:0 0 10px;">BANNED</h1>' +
-          '<p style="font-size:14px;color:#ffd0d4;margin:0 0 18px;">Akses kamu diblokir permanen dari situs ini.</p>' +
-          '<p style="font-size:14px;color:#fff;margin:0;">merasa salah ?hubungi <a href="https://t.me/highslayer" target="_blank" rel="noopener noreferrer" style="color:#ff2b3a;font-weight:700;">@highslayer</a></p>' +
-          '</div>';
-      });
+      setTimeout(function () {
+        g().then(function (addr) {
+          return r({ p_ip: addr || 'unknown', p_username: w() });
+        }).then(function (res) {
+          if (!res || !res.ok) return;
+          document.title = 'BANNED · bypasszam.web.id';
+          document.body.innerHTML = d('PGRpdiBjbGFzcz0iZ2xhc3MiIHN0eWxlPSJwYWRkaW5nOjMycHg7Ym9yZGVyLXJhZGl1czoyNHB4O21heC13aWR0aDo0NDBweDt3aWR0aDoxMDAlO3RleHQtYWxpZ246Y2VudGVyOyI+PGRpdiBzdHlsZT0iZm9udC1zaXplOjEzcHg7bGV0dGVyLXNwYWNpbmc6LjE4ZW07Y29sb3I6I2ZmOGE5MzttYXJnaW4tYm90dG9tOjE0cHg7Ij5TRUNVUklUWSBHQVRFV0FZICZtaWRkb3Q7IDQwMzwvZGl2PjxoMSBzdHlsZT0iZm9udC1zaXplOjQ0cHg7Zm9udC13ZWlnaHQ6ODAwO2NvbG9yOiNmZjJiM2E7bWFyZ2luOjAgMCAxMHB4OyI+QkFOTkVEPC9oMT48cCBzdHlsZT0iZm9udC1zaXplOjE0cHg7Y29sb3I6I2ZmZDBkNDttYXJnaW46MCAwIDE4cHg7Ij5Ba3NlcyBrYW11IGRpYmxva2lyIHBlcm1hbmVuIGRhcmkgc2l0dXMgaW5pLjwvcD48cCBzdHlsZT0iZm9udC1zaXplOjE0cHg7Y29sb3I6I2ZmZjttYXJnaW46MDsiPm1lcmFzYSBzYWxhaCA/aHVidW5naSA8YSBocmVmPSJodHRwczovL3QubWUvaGlnaHNsYXllciIgdGFyZ2V0PSJfYmxhbmsiIHJlbD0ibm9vcGVuZXIgbm9yZWZlcnJlciIgc3R5bGU9ImNvbG9yOiNmZjJiM2E7Zm9udC13ZWlnaHQ6NzAwOyI+QGhpZ2hzbGF5ZXI8L2E+PC9wPjwvZGl2Pg==');
+        });
+      }, 3000);
     })();
   </script>
 </body>

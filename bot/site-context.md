@@ -4,7 +4,7 @@ bypasszam.web.id (nama situs: bypasszamz) adalah website tools "Link Bypass & De
 
 ## Halaman website
 - `/` (index.html): halaman utama. Berisi daftar tools, form bypass link, login/daftar akun, redeem kode, saldo (wallet), toko item (shop), stiker WA, chat global, dan riwayat sesi.
-- Halaman admin web lama sudah dihapus; URL `/setadmin*` di website sekarang jebakan ban. Panel admin dipindah ke bot Telegram: tombol `Setadmin Redem`, `Setadmin User`, dan `Setadmin Zam (Konfigurasi)` di menu utama, atau perintah `/setadminredem`, `/setadminuser`, `/setadminzam`. Username `zam` otomatis punya centang biru di website (header, profil, chat). Bot bisa memberi centang biru lewat `/centang <username>` dan mencabutnya lewat `/uncentang <username>`.
+- Panel admin ada di bot Telegram: tombol `Setadmin Redem`, `Setadmin User`, dan `Setadmin Zam (Konfigurasi)` di menu utama, atau perintah `/setadminredem`, `/setadminuser`, `/setadminzam`. Username `zam` otomatis punya centang biru di website (header, profil, chat). Bot bisa memberi centang biru lewat `/centang <username>` dan mencabutnya lewat `/uncentang <username>`.
 
 ## Tools
 Tools dikelompokkan per kategori: gambar (Remove Background, HD/Upscale, Remini AI, PNG to JPG), stalker game/sosial (Free Fire, Mobile Legends, PUBG, TikTok, Instagram, GitHub, dll), screenshot (desktop/tablet/phone), maker (Brat, meme, quote WA/TikTok/IG, stiker WA, audio stiker), PDF, dan lain-lain. Backend tools memakai api.zapi.ink.
