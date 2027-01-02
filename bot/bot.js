@@ -364,6 +364,36 @@ function giftFeatureError(e) {
   return `❌ Gagal memproses gift: ${m}`;
 }
 
+async function giftSaldoVerified(username, amount) {
+  try {
+    return await sbAdminRpc('admin_gift', {
+      p_username: username,
+      p_kind: 'saldo',
+      p_value: String(amount),
+    });
+  } catch (e) {
+    const msg = String(e?.message || e || '');
+    if (!/fetch failed|terminated|ECONNRESET|ETIMEDOUT|socket|network/i.test(msg)) throw e;
+    await new Promise((r) => setTimeout(r, 2500));
+    let data = null;
+    try {
+      data = await sbAdminRpc('admin_get_user_saldo', { p_username: username, p_limit: 5 });
+    } catch (e2) {
+      throw e;
+    }
+    const hist = Array.isArray(data?.history) ? data.history : [];
+    const now = Date.now();
+    const hit = hist.find((h) => {
+      const t = Date.parse(h?.at || '');
+      return h?.source === 'gift' && Number(h?.delta) === Number(amount) && Number.isFinite(t) && (now - t) < 120000;
+    });
+    if (hit) {
+      return { ok: true, kind: 'saldo', username, amount, saldo: data.saldo };
+    }
+    throw e;
+  }
+}
+
 async function renderUserSaldo(username, limit = 15) {
   let data;
   try {
@@ -1804,11 +1834,7 @@ async function advanceWizard(chatId, st, text) {
         return;
       }
       try {
-        const res = await sbAdminRpc('admin_gift', {
-          p_username: st.data.username,
-          p_kind: 'saldo',
-          p_value: String(amount),
-        });
+        const res = await giftSaldoVerified(st.data.username, amount);
         clearPending(chatId);
         await send(chatId, `✅ Duit ${fmtRupiah(amount)} terkirim ke @${st.data.username}.\nSaldo sekarang: ${fmtRupiah(res?.saldo ?? 0)}`);
       } catch (e) {
@@ -2634,11 +2660,9 @@ async function handleCommand(chatId, text, firstName) {
           outValue = String(amount);
         }
         console.log(`gift ${kind} dari ${chatId} ke @${user.username}`);
-        const res = await sbAdminRpc('admin_gift', {
-          p_username: user.username,
-          p_kind: kind,
-          p_value: outValue,
-        });
+        const res = kind === 'saldo'
+          ? await giftSaldoVerified(user.username, Number(outValue))
+          : await sbAdminRpc('admin_gift', { p_username: user.username, p_kind: kind, p_value: outValue });
         if (kind === 'saldo') {
           await send(chatId, `✅ Duit ${fmtRupiah(res?.amount ?? value)} terkirim ke @${user.username}.\nSaldo sekarang: ${fmtRupiah(res?.saldo ?? 0)}`);
         } else if (kind === 'role') {
