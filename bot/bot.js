@@ -1799,6 +1799,10 @@ async function advanceWizard(chatId, st, text) {
         await send(chatId, '❌ Masukkan nominal saldo lebih dari 0. Contoh: 10000');
         return;
       }
+      if (amount > 1000000000) {
+        await send(chatId, '❌ Nominal saldo maksimal 1.000.000.000. Contoh: 10000');
+        return;
+      }
       try {
         const res = await sbAdminRpc('admin_gift', {
           p_username: st.data.username,
@@ -2616,6 +2620,18 @@ async function handleCommand(chatId, text, firstName) {
         if (kind === 'saldo' && !value) {
           await send(chatId, '❌ Nominal saldo kosong. Contoh: /gift @budi saldo 10000');
           return;
+        }
+        if (kind === 'saldo') {
+          const amount = parseInt(value.replace(/[^0-9]/g, ''), 10);
+          if (!Number.isFinite(amount) || amount < 1) {
+            await send(chatId, '❌ Nominal saldo tidak valid. Contoh: /gift @budi saldo 10000');
+            return;
+          }
+          if (amount > 1000000000) {
+            await send(chatId, '❌ Nominal saldo maksimal 1.000.000.000. Contoh: /gift @budi saldo 10000');
+            return;
+          }
+          outValue = String(amount);
         }
         console.log(`gift ${kind} dari ${chatId} ke @${user.username}`);
         const res = await sbAdminRpc('admin_gift', {
